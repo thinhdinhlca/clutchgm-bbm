@@ -286,8 +286,9 @@ html.cgm-bbm {
   .cgm-tabs .cgm-seg-btn { border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 14px; margin-bottom: -1px; padding: 10px 22px; &[aria-pressed="true"] { background: none; border-bottom-color: var(--cgm-accent); box-shadow: none; } }
   .cgm-panel[hidden] { display: none !important; }
   /* The news feed uses the full home width. Wide windows pair the compact
-     cards two across with a wide gutter and generous row air between them,
-     the day headings spanning both columns. Narrow windows keep one column. */
+     cards two across. The original home column can still have inline size
+     limits when the phone loads a cached copy of the page script. */
+  .cgm-home .cgm-news > .col- { max-width: 100% !important; min-width: 0 !important; }
   .cgm-news .cgm-stories { max-width: none; }
   @media (min-width: 1100px) {
     .cgm-news .cgm-stories { column-gap: 64px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 24px; }
@@ -309,6 +310,10 @@ html.cgm-bbm {
      heading, not a divider. */
   .cgm-panelhead { align-items: center; display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; margin: 0 0 14px; }
   .cgm-panelhead-left { align-items: center; display: flex; flex-wrap: wrap; gap: 10px 14px; }
+  /* The news head carries every status word as a chip. It takes the room the
+     days control leaves, so the chips wrap there and the control keeps its
+     place on the head row instead of dropping below a long chip row. */
+  .cgm-news .cgm-panelhead-left { flex: 1 1 0; min-width: 0; }
   .cgm-panelhead-title { color: var(--cgm-text); font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
   .cgm-panelhead h3 { color: var(--cgm-text); font-size: 16px; font-weight: 800; letter-spacing: -0.01em; margin: 0; a { color: inherit !important; } }
   /* The site's own filter is a full-width control; in the head row it takes
@@ -514,7 +519,15 @@ html.cgm-bbm {
   }
   /* The hover lifts the tint a little, and keeps the severity. */
   .cgm-story:hover { background: color-mix(in srgb, var(--cgm-status, var(--cgm-text)) var(--cgm-tint-hover, 14%), var(--cgm-tint-base, transparent)) !important; }
-  .news-card:has(.news-card-test-header) {
+  /* The two-column card belongs to the stories this build transforms, so it is
+     scoped to `.cgm-story` and not to every `.news-card` on the site. The build
+     moves the status pill and the meta into the player line, which leaves the
+     name block as the only wide child; on a page where that build never runs
+     (the site's own All Player News list) the pill and the meta keep the two
+     wide cells, and the name block is pushed into the 52 px rail, where it
+     wraps one word per line. Measured there before the scope: columns
+     `52px 1040px` with `.news-card-test-main` at x=40 and 52 px wide. */
+  .cgm-story.news-card {
     box-shadow: none !important;
     display: grid;
     gap: 2px 14px;
@@ -525,9 +538,27 @@ html.cgm-bbm {
     > .cgm-byline { align-items: center; display: flex; flex-direction: column; gap: 6px; grid-column: 1; grid-row: 1 / span 4; justify-content: flex-start; padding-top: 2px; }
     > .cgm-lineup-title { align-self: center; grid-column: 2; grid-row: 1; margin: 0; }
     > .news-card-test-header { align-self: start; display: flex; grid-column: 2; grid-row: 1; justify-content: flex-end; margin: 0; }
-    > .display-player { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 10px; grid-column: 2; grid-row: 1; min-width: 0; }
+    > .news-card-test-main { display: flex; grid-column: 2; grid-row: 1; min-width: 0; }
     > .news-card-test-body-row { grid-column: 2; grid-row: 2; line-height: 1.5; margin-top: 0; }
-    > .news-card-bottom-row { grid-column: 2; grid-row: 4; }
+    /* Column 1 below the byline is a free track, and the auto-placer fills it:
+       an unplaced tag list or week strip lands in the 52 px rail and paints
+       over the headshot. Every other child names its column. */
+    > .news-card-tag-list { grid-column: 2; min-width: 0; }
+    > .news-card-bottom-row { grid-column: 2; }
+    /* The site's week strip is a content-sized flex row, so it stops short of
+       the card and its cells are as wide as their own text. It takes the wide
+       column and shares it in seven equal days. */
+    > .game-bar {
+      display: grid;
+      gap: 4px;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      grid-column: 2;
+      margin: 0;
+      min-width: 0;
+    }
+    > .game-bar > .bm-tooltip-wrap { display: flex; min-width: 0; }
+    > .game-bar > .bm-tooltip-wrap > .game-bar-cell { height: 100%; min-width: 0; width: 100%; }
   }
   /* A story has no surface of its own, so the air between its rows and the
      air under it are what separate one story from the next. The site gives a
@@ -537,6 +568,7 @@ html.cgm-bbm {
   /* The story's meta — the source link and the age — rides with the name
      instead of at the far edge of the column, where it read as a column of
      numbers of its own. */
+  .cgm-story .display-player { align-items: center; gap: 4px 10px; min-width: 0; }
   .cgm-story .display-player > .news-card-test-header { flex: none; position: static; }
   .cgm-story .display-player > .news-card-test-header .time-since { color: var(--cgm-faint); font-size: 11.5px; }
   /* The note must wrap inside the story: the site's row is a flex line, and
@@ -552,11 +584,9 @@ html.cgm-bbm {
   .cgm-story .news-card-test-body { color: var(--cgm-muted); font-size: 14px; }
   .cgm-story:hover .news-card-test-body,
   .cgm-story.cgm-open .news-card-test-body { color: var(--cgm-text); }
-  /* The site floats this group on the card's corner (absolute at every width,
-     and at 520 px and below a static group with a -16 px left / -12 px top
-     margin). Our pill rides right after the name, so it stays in flow with no
-     column of its own. */
-  .news-card-test-corner-group { flex: none; margin: 0; position: static; }
+  /* Only stories move the status after the name. Clear the site's corner
+     offsets there so the label stays on the player's line. */
+  .cgm-story .news-card-test-corner-group { flex: none; margin: 0; position: static; }
   /* The status pill always sits on its saturated status colour, so its text
      stays white even when a page rule tries to darken it. */
   .news-card-test-corner-group .status-square,
@@ -571,6 +601,22 @@ html.cgm-bbm {
   .cgm-tweet { border-left: 2px solid var(--cgm-line); color: var(--cgm-muted); font-size: 13px; grid-column: 2; line-height: 1.5; padding-left: 10px; }
   .cgm-tweet-via { color: var(--cgm-faint); font-size: 11px; font-weight: 700; margin-bottom: 2px; }
   .news-card-bottom-row { margin: 6px 0 0; padding: 0; &:not(:has(.news-card-counts > *)) { display: none; } }
+  /* The home feed, Player News and All Player News have different card widths
+     at the same viewport size. Fit the opponent to the space in the strip. */
+  .news-card > .game-bar { container: cgm-week / inline-size; }
+  .news-card .game-bar-opp { max-width: 100%; text-align: center; white-space: normal; }
+  /* The strip is the same component on every page, so its logo is sized here
+     rather than only on the story cards: a bare `cgm-game-logo` has no rule
+     and would render at the file's own size. */
+  .game-bar-opp .cgm-game-logo { height: 13px; margin-right: 3px; object-fit: contain; vertical-align: -2px; width: 13px; }
+  @container cgm-week (max-width: 540px) {
+    /* The site's cards use flex. The story grid already shares the width
+       evenly, but both layouts need to release the site's 42px minimum. */
+    .game-bar > .bm-tooltip-wrap { flex: 1 1 0; }
+    .game-bar > .bm-tooltip-wrap > .game-bar-cell { justify-content: flex-start; min-width: 0; padding: 5px 0; width: 100%; }
+    .game-bar-opp { font-size: clamp(9.5px, 3.3cqw, 11px); }
+    .game-bar-opp .cgm-game-logo { display: block; margin: 2px auto; }
+  }
   /* The status word is a pill on a light tint of its own colour: the site's own
      rule is that a status label never sits on a dark fill. */
   .news-card-test-status-corner {
@@ -1523,9 +1569,37 @@ html.cgm-bbm {
     .cgm-news .cgm-stories { display: block; }
     .cgm-story .news-card-test-status-corner { font-size: 9.5px; padding: 1px 6px; }
     .cgm-story { padding: 10px 2px; }
-    .news-card:has(.news-card-test-header) { gap: 9px 10px; grid-template-columns: 40px minmax(0, 1fr); }
+    .cgm-story.news-card { gap: 9px 10px; grid-template-columns: 40px minmax(0, 1fr); }
     .cgm-byline .cgm-head { height: 36px; width: 36px; }
     .cgm-byline .cgm-logo { height: 22px; }
     .cgm-story .display-player-name { font-size: 15px !important; }
+    .news-card .news-card-test-main { flex-wrap: wrap; }
+    .news-card .display-player-name, .news-card .news-card-test-body { overflow-wrap: anywhere; }
+    /* End the byline above the schedule so all seven days can use both columns. */
+    .cgm-story.news-card > .cgm-byline { grid-row: 1; }
+    .cgm-story.news-card > .game-bar { gap: 2px; grid-column: 1 / -1; }
+
+    /* All Player News keeps the status and source outside the player block.
+       Let those share the header and give each following row the full width. */
+    &.cgm-page-statusupdates .news-card--test:not(.cgm-story) {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      padding: 10px 10px 12px;
+      > .news-card-test-corner-group { margin: 0; position: static; }
+      > .news-card-test-header { margin: 0 0 0 auto; padding: 0; }
+      > :is(.news-card-test-main, .news-card-test-body-row, .news-card-tag-list, .game-bar, .news-card-bottom-row) {
+        flex-basis: 100%;
+        margin: 0;
+        min-width: 0;
+      }
+      .news-card-test-main-left { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 6px; width: 100%; }
+      .news-card-test-main-left > .display-player { display: contents; }
+      .display-player > .cgm-id { flex-basis: 100%; }
+      .display-player-name { font-weight: 700; line-height: 1.25; }
+      .news-card-test-game { margin: 0 0 0 auto; }
+      > .game-bar { gap: 2px; }
+    }
   }
 }
