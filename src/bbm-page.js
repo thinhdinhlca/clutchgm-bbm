@@ -4426,6 +4426,16 @@ const { buildPlayer } = (() => {
 
 const text = (node) => node?.textContent?.trim() ?? "";
 
+// A badge's tooltip repeats the value it explains in its own node, so a plain
+// textContent reads the status twice ("Questionable - left ankle
+// capsulitisleft ankle capsulitis"). Read the value without the tooltip bodies.
+function visibleText(node) {
+  if (node?.nodeType !== 1) return text(node);
+  const copy = node.cloneNode(true);
+  for (const tip of copy.querySelectorAll(".bm-tooltip-content")) tip.remove();
+  return text(copy);
+}
+
 // "Amen Thompson - HOU - PG SG": the name is the first text run, the team
 // sits between dashes, positions are the colored spans.
 function parseHeading(h1) {
@@ -4495,7 +4505,7 @@ function collectBadge(badge) {
       continue;
     }
     if (/status/i.test(label) && !/questionable|games/i.test(label)) {
-      status = dedupeChunks(rest.map(text).filter(Boolean)).join(" ") || text(item);
+      status = dedupeChunks(rest.map(visibleText).filter(Boolean)).join(" ") || visibleText(item);
       continue;
     }
     if (/positions? played/i.test(label)) continue;
@@ -4582,9 +4592,13 @@ function buildHero(h1, badge) {
   const sub = buildSub(team, positions, depthHref);
   if (sub) main.append(sub);
 
-  const top = [...document.querySelectorAll('.container-fluid input[type="submit"]')]
-    .find((input) => /watch/i.test(input.value || "") && !badge.contains(input));
-  const mine = oneWatch(top && !actions.includes(top) ? [top, ...actions] : actions);
+  // The page's own actions sit outside the badge, in a control strip of their
+  // own; they belong on the hero with the Customize link.
+  const outside = (input) => !badge.contains(input);
+  const top = [...document.querySelectorAll('input[name="ToggleWatchButton"]')].find(outside);
+  const comment = [...document.querySelectorAll('input[name="ToEditModeButton"]')].find(outside);
+  const page = [top, comment].filter((input) => input && !actions.includes(input));
+  const mine = oneWatch([...page, ...actions]);
   let buttons = null;
   if (mine.length) {
     buttons = document.createElement("div");
@@ -4836,9 +4850,22 @@ function buildSchedule(team) {
 // The stat toggles read as one mess: a submit, bare checkboxes and labels in
 // a row. Group them with titles so each control's job is visible. Inputs move
 // with their labels, so the postbacks keep working.
+
+// The page's own stat toggles sit in one small strip above the Per Game table:
+// a "Use Defaults" submit and one .adv-controls span of checkboxes. Everything
+// else on the page that happens to be an input — the news Lock, the column
+// picker's search box and boxes, the game-log opponent button — belongs to its
+// own section and stays there.
+function statStrip() {
+  const box = [...document.querySelectorAll(".adv-controls")].find((node) =>
+    [...node.querySelectorAll('input[type="checkbox"]')].some((input) => /pergame|total|per36/i.test(input.id || input.name || "")));
+  return box?.closest(".ml-2") || null;
+}
+
 function toggleGroup(input) {
   if (input.type === "submit") return "Defaults";
-  return /pergame|total|per36/i.test(input.id || input.name || "") ? "Stats" : "Display";
+  if (/pergame|total|per36/i.test(input.id || input.name || "")) return "Per";
+  return "Show";
 }
 
 function wrapPair(input) {
@@ -4852,26 +4879,34 @@ function wrapPair(input) {
   return pair;
 }
 
-function buildStatToggles(anchor) {
-  const host = anchor?.parentElement;
+function buildStatToggles(strip) {
+  const host = strip;
   if (!host || document.querySelector(".cgm-toggles")) return null;
   const bar = document.createElement("div");
   bar.className = "cgm-toggles";
   const boxes = {};
-  for (const title of ["Defaults", "Stats", "Display"]) {
+  for (const title of ["Defaults", "Per", "Show"]) {
     const wrap = document.createElement("div");
     wrap.className = "cgm-toggle-group";
     wrap.append(Object.assign(document.createElement("span"), { className: "cgm-toggle-title", textContent: title }));
     boxes[title] = wrap;
   }
   for (const input of [...host.querySelectorAll("input")]) {
+    // A text field is a search, not a toggle: it has no label to pair with.
+    if (!/^(checkbox|submit)$/.test(input.type)) continue;
+    // The hero's own actions live inside this host; they are page actions, not
+    // display toggles, so they stay where the hero put them.
+    if (input.closest(".cgm-hero, .cgm-toolbox")) continue;
     boxes[toggleGroup(input)].append(wrapPair(input));
   }
   for (const wrap of Object.values(boxes)) {
     if (wrap.querySelector(".cgm-toggle")) bar.append(wrap);
   }
   if (!bar.children.length) return null;
-  host.before(bar);
+  // These controls change the stat tables below, so they sit in front of the
+  // first table instead of hanging above the player card.
+  const stats = document.querySelector(".player-stats-title")?.parentElement;
+  (stats || host).before(bar);
   if (!text(host)) host.remove();
   return bar;
 }
@@ -4968,8 +5003,8 @@ function buildPlayer() {
 
   buildSchedule(team);
   buildComments();
-  const toggles = [...document.querySelectorAll(".ml-2")].find((el) => el.querySelector('input[type="checkbox"]'));
-  if (toggles) buildStatToggles(toggles);
+  const strip = statStrip();
+  if (strip) buildStatToggles(strip);
 }
 return { buildPlayer };
 })();

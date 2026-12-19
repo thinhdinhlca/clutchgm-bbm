@@ -1057,17 +1057,19 @@ html.cgm-bbm {
     letter-spacing: -0.02em;
     line-height: 1.15;
     margin: 0;
+    overflow-wrap: anywhere;
     text-align: left;
     text-wrap: balance;
   }
   &.cgm-page-playerinfo .cgm-hero-status {
-    border-radius: 999px;
+    border-radius: 12px;
     color: #fff;
     font-size: 11.5px;
     font-weight: 800;
     letter-spacing: 0.04em;
+    overflow-wrap: anywhere;
     padding: 3px 10px;
-    white-space: nowrap;
+    white-space: normal;
   }
   &.cgm-page-playerinfo .cgm-hero-sub {
     align-items: center;
@@ -1141,7 +1143,7 @@ html.cgm-bbm {
     letter-spacing: 0.06em;
     padding-right: 12px;
     text-transform: uppercase;
-    white-space: nowrap;
+    white-space: normal;
   }
   &.cgm-page-playerinfo .cgm-hero-facts td {
     font-size: 13.5px;
@@ -1150,13 +1152,40 @@ html.cgm-bbm {
     text-align: right;
   }
   &.cgm-page-playerinfo .cgm-hero-facts th:nth-of-type(2) { padding-left: 20px; }
-  @media (max-width: 900px) {
+  @media (max-width: 1100px) {
     &.cgm-page-playerinfo .cgm-hero { grid-template-columns: auto minmax(0, 1fr); }
     &.cgm-page-playerinfo table.cgm-hero-facts { grid-column: 1 / -1; }
   }
   @media (max-width: 640px) {
-    &.cgm-page-playerinfo .cgm-hero { grid-template-columns: minmax(0, 1fr); padding: 16px; }
-    &.cgm-page-playerinfo .cgm-hero-head { height: 96px; width: 96px; }
+    /* Keep the name and team beside the photo. The injury and actions get
+       the full card width, including when the player has no status. */
+    &.cgm-page-playerinfo .cgm-hero {
+      gap: 8px 12px;
+      grid-template-columns: 68px minmax(0, 1fr);
+      margin-inline: 0;
+      padding: 14px;
+    }
+    &.cgm-page-playerinfo .cgm-hero-main,
+    &.cgm-page-playerinfo .cgm-hero-title { display: contents; }
+    &.cgm-page-playerinfo .cgm-hero-photo { align-self: center; grid-area: 1 / 1 / 3; }
+    &.cgm-page-playerinfo .cgm-hero-head { border-radius: 16px; height: 68px; width: 68px; }
+    &.cgm-page-playerinfo h1.cgm-hero-name { align-self: end; font-size: clamp(20px, 5.6vw, 24px); grid-area: 1 / 2; }
+    &.cgm-page-playerinfo .cgm-hero-sub { grid-area: 2 / 2; margin-top: 0; }
+    &.cgm-page-playerinfo .cgm-hero-status { grid-column: 1 / -1; justify-self: start; }
+    &.cgm-page-playerinfo .cgm-hero-actions { grid-column: 1 / -1; margin-top: 0; }
+    &.cgm-page-playerinfo .cgm-hero-actions :is(a, input[type="submit"]) { min-height: 44px; line-height: 42px !important; }
+
+    /* One label and value per line. Let either wrap without crowding its neighbour. */
+    &.cgm-page-playerinfo table.cgm-hero-facts { display: block; }
+    &.cgm-page-playerinfo .cgm-hero-facts tbody { display: block; }
+    &.cgm-page-playerinfo .cgm-hero-facts tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) fit-content(55%);
+    }
+    &.cgm-page-playerinfo .cgm-hero-facts th,
+    &.cgm-page-playerinfo .cgm-hero-facts td { align-content: center; min-width: 0; overflow-wrap: anywhere; }
+    &.cgm-page-playerinfo .cgm-hero-facts tr:first-child > :nth-child(n+3) { border-top: 1px solid var(--cgm-line-soft); }
+    &.cgm-page-playerinfo .cgm-hero-facts th:nth-of-type(2) { padding-left: 0; }
   }
 
   /* One toolbox card for the page actions and the section toggles. */
@@ -1214,11 +1243,48 @@ html.cgm-bbm {
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
+    color: var(--cgm-text);
   }
   &.cgm-page-playerinfo .cgm-section > button + *,
   &.cgm-page-playerinfo .cgm-section > span + span { border-left: 1px solid var(--cgm-line-soft); }
   &.cgm-page-playerinfo .cgm-section input.btn { margin: 0; }
   &.cgm-page-playerinfo div.collapse { scroll-margin-top: 130px; }
+
+  /* The site wraps the section switch and its pin in spans. Keep both
+     buttons reachable when the four sections no longer fit on one line. */
+  @media (max-width: 900px) {
+    &.cgm-page-playerinfo .cgm-tool-group { width: 100%; }
+    &.cgm-page-playerinfo .cgm-segments {
+      border: 0;
+      display: grid;
+      gap: 6px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      overflow: visible;
+      width: 100%;
+    }
+    &.cgm-page-playerinfo .cgm-segments .cgm-section {
+      border: 1px solid var(--cgm-line);
+      border-radius: 8px;
+      min-width: 0;
+    }
+    &.cgm-page-playerinfo .cgm-section span:has(button) { display: contents; }
+    &.cgm-page-playerinfo .cgm-section button { min-height: 44px; min-width: 44px; }
+    &.cgm-page-playerinfo .cgm-section [data-toggle="collapse"] {
+      flex: 1;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.3;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      padding: 8px 12px;
+      text-wrap: balance;
+      white-space: normal;
+    }
+  }
+  @media (max-width: 460px) {
+    &.cgm-page-playerinfo .cgm-segments { grid-template-columns: minmax(0, 1fr); }
+    &.cgm-page-playerinfo .cgm-section [data-toggle="collapse"] { text-align: left; }
+  }
 
   /* Comments show five cards inline; the rest open in an overlay sheet. */
   &.cgm-page-playerinfo .cgm-comments-all {
@@ -1380,11 +1446,8 @@ html.cgm-bbm {
     white-space: nowrap;
   }
 
-  /* A phone fits seven day columns at roughly 39 px each, so the card stacks
-     into one centred column with the logo above the text, and the longest away
-     names ("@WAS", "@PHO") need a smaller chip. These sit after the base rules
-     above so they win on source order at equal specificity. */
-  @media (max-width: 640px) {
+  /* Stack the logo above the opponent until seven horizontal cards fit. */
+  @media (max-width: 1000px) {
     &.cgm-page-playerinfo .cgm-week-days { gap: 4px; }
     &.cgm-page-playerinfo .cgm-day { column-gap: 0; grid-template-columns: minmax(0, 1fr); justify-items: center; min-height: 88px; padding: 6px 2px; }
     &.cgm-page-playerinfo .cgm-day::before { grid-column: 1; grid-row: auto; height: 30px; width: 30px; }
@@ -1394,6 +1457,8 @@ html.cgm-bbm {
     &.cgm-page-playerinfo .cgm-day-game { font-size: 10px; gap: 2px; }
   }
   @media (max-width: 480px) {
+    &.cgm-page-playerinfo .container-fluid:has(> .cgm-sched) { padding-inline: 0; }
+    &.cgm-page-playerinfo .cgm-sched { margin-inline: 0; }
     &.cgm-page-playerinfo .cgm-day { padding: 6px 0; }
     &.cgm-page-playerinfo .cgm-day-game { font-size: 9px; padding: 0; }
   }
@@ -1453,6 +1518,29 @@ html.cgm-bbm {
     font-size: inherit;
     font-weight: inherit;
     padding: 0;
+  }
+  @media (max-width: 640px) {
+    &.cgm-page-playerinfo .cgm-toolbox,
+    &.cgm-page-playerinfo .cgm-toggles { margin-inline: 0; padding: 12px 14px; }
+    &.cgm-page-playerinfo .cgm-toggle { margin: 0 4px 0 0; min-height: 44px; padding: 4px; }
+    &.cgm-page-playerinfo .cgm-toggle label:not([class]) { margin: 0; }
+  }
+
+  /* Between the phone menu and the wide navigation, let the search and
+     league controls wrap instead of widening the whole player page. */
+  @media (min-width: 641px) {
+    &.cgm-page-playerinfo .cgm-appbar { flex-wrap: wrap; height: auto; min-height: 52px; }
+  }
+  @media (min-width: 641px) and (max-width: 1100px) {
+    &.cgm-page-playerinfo .cgm-appbar { gap: 4px 8px; padding-block: 6px; }
+    &.cgm-page-playerinfo .cgm-appbar .navbar-nav.mr-auto {
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      order: 4;
+    }
+    &.cgm-page-playerinfo .cgm-appbar .navbar-nav .nav-link { padding-inline: 4px !important; }
+    &.cgm-page-playerinfo .cgm-appbar .page-title-row { flex-wrap: wrap; }
   }
 
   /* Stat toggles ship hardcoded pale fills that stay bright in dark mode.
