@@ -1248,7 +1248,39 @@ html.cgm-bbm {
   &.cgm-page-playerinfo .cgm-section > button + *,
   &.cgm-page-playerinfo .cgm-section > span + span { border-left: 1px solid var(--cgm-line-soft); }
   &.cgm-page-playerinfo .cgm-section input.btn { margin: 0; }
-  &.cgm-page-playerinfo div.collapse { scroll-margin-top: 130px; }
+
+  /* The buttons move to the toolbox. The panels stay in their original
+     columns and share the same clearance for scrolling and sizing. */
+  &.cgm-page-playerinfo .cgm-section-panel {
+    --cgm-panel-top: calc(var(--cgm-bar-h) + var(--cgm-zone-h) + 8px);
+    box-sizing: border-box;
+    margin-top: 10px;
+    max-height: calc(100vh - var(--cgm-panel-top) - 12px);
+    max-height: calc(100dvh - var(--cgm-panel-top) - 12px);
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    scroll-margin-top: var(--cgm-panel-top);
+
+    &.show { overflow: auto; }
+    .tracked-league-bar { max-width: 100%; }
+    .tracked-league-bar-label { flex: none; }
+    .tracked-league-bar-value { min-width: 0; }
+    .cgm-comment-meta { flex-wrap: wrap; max-width: 100%; }
+    .cgm-comment-who { white-space: normal; }
+    .col-:has(.news-card) { min-width: 0 !important; max-width: 100% !important; }
+    .display-columns-bar, .display-columns-footer { flex-wrap: wrap; }
+    .display-columns-groups { column-width: 12rem; }
+  }
+  @media (max-width: 680px) {
+    &.cgm-page-playerinfo .cgm-section-panel {
+      .tracked-league-bar { align-items: stretch; flex-direction: column; width: 100%; }
+      .tracked-league-bar-section { min-width: 0; }
+      .tracked-league-bar-divider { height: 1px; min-height: 0; width: 100%; }
+      .tracked-league-bar-section--owner { border-radius: 0; }
+      .display-columns-search { flex-basis: 100%; max-width: none; min-width: 0; }
+    }
+  }
 
   /* The site wraps the section switch and its pin in spans. Keep both
      buttons reachable when the four sections no longer fit on one line. */

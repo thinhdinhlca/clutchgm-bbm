@@ -4616,40 +4616,44 @@ function buildHero(h1, badge) {
 // User comments start open; picking another tab closes the current one. The
 // custom-comment toggle and its block go away entirely.
 
-function syncPill(pill, toggle) {
-  const target = document.querySelector(toggle.getAttribute("data-target"));
-  pill.classList.toggle("cgm-on", !!target?.classList.contains("show"));
-}
-
-// Sections behave as tabs: one open at a time, so the open section gets the
-// whole column. A pinned section stays open. Clicking a tab also scrolls to
-// its section.
-function closeOthers(current) {
-  for (const toggle of [...document.querySelectorAll('.cgm-toolbox [data-toggle="collapse"]')]) {
-    if (toggle === current) continue;
-    if (toggle.closest(".cgm-section")?.querySelector('[aria-pressed="true"]')) continue;
-    const target = document.querySelector(toggle.getAttribute("data-target"));
-    if (!target || !target.classList.contains("show")) continue;
-    target.classList.remove("show", "collapsing");
-    target.style.height = "";
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.closest(".cgm-section")?.classList.remove("cgm-on");
-  }
-}
-
-function watchToggle(pill, toggle) {
-  syncPill(pill, toggle);
-  toggle.addEventListener("click", (event) => {
-    const target = document.querySelector(toggle.getAttribute("data-target"));
-    if (target && target.classList.contains("show")) {
-      event.preventDefault();
-      event.stopPropagation();
-      return;
+// Bootstrap finishes opening a panel after its click. A second choice can
+// arrive first, so only the last choice gets to scroll the page.
+function watchSections(segments) {
+  let selected;
+  const panels = new Map();
+  const sync = () => {
+    let changing = false;
+    for (const [panel, toggle] of panels) {
+      const pill = toggle.closest(".cgm-section");
+      if (panel.classList.contains("collapsing")) changing = true;
+      if (selected && panel !== selected && panel.classList.contains("show") && !pill.querySelector('[aria-pressed="true"]')) {
+        panel.classList.remove("show");
+        toggle.setAttribute("aria-expanded", "false");
+      }
+      pill.classList.toggle("cgm-on", panel.classList.contains("show"));
     }
-    closeOthers(toggle);
-    if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
-    setTimeout(() => syncPill(pill, toggle), 420);
-  });
+    if (!changing && selected?.classList.contains("show")) {
+      selected.scrollIntoView({ block: "start", inline: "nearest" });
+      selected = null;
+    }
+  };
+  const observer = new MutationObserver(sync);
+  for (const toggle of segments.querySelectorAll('[data-toggle="collapse"][data-target]')) {
+    const panel = document.querySelector(toggle.dataset.target);
+    if (!panel) continue;
+    panel.classList.add("cgm-section-panel");
+    panels.set(panel, toggle);
+    observer.observe(panel, { attributeFilter: ["class"] });
+    toggle.addEventListener("click", (event) => {
+      selected = panel;
+      if (panel.classList.contains("show")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      sync();
+    });
+  }
+  sync();
 }
 
 function moveToggles(chips) {
@@ -4671,10 +4675,12 @@ function moveToggles(chips) {
     pill.className = "cgm-section";
     pill.append(...header.childNodes);
     header.remove();
-    watchToggle(pill, toggle);
     segments.append(pill);
   }
-  if (segments.children.length) chips.append(segments);
+  if (segments.children.length) {
+    chips.append(segments);
+    watchSections(segments);
+  }
 }
 
 // One tab starts open: user comments. The rest stay shut until picked.
