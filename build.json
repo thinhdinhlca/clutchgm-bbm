@@ -3,8 +3,8 @@
  "entry": "src/bbm-page.js",
  "bundle": {
   "path": "src/bbm-page.js",
-  "sha256": "753a179eb14b0437707b36baa2f39330668d76df0ac32bc624c26511516cdc8d",
-  "bytes": 209275,
+  "sha256": "a5185a9dd13137a932adc910fac7822aba15357043309549ab5546e78f27fe48",
+  "bytes": 210315,
   "modules": [
    {
     "path": "src/bbm-appbar.js",
@@ -24,7 +24,7 @@
    },
    {
     "path": "src/bbm-board.js",
-    "sha256": "6ef22c2e49cc572853a520d4af672e3e926881b5c644236ea99c9e16322af3ee"
+    "sha256": "31318e2d4590ce11090610e4162b66e30182a4d3b0b8b3775fafa1559ad9c61a"
    },
    {
     "path": "src/bbm-comments.js",
@@ -48,7 +48,7 @@
    },
    {
     "path": "src/bbm-filters.js",
-    "sha256": "c2006347db32701d694106856110cdc69802e553031c4d179c2853b01d6a8801"
+    "sha256": "afd16fdad926ca628730d67280ed73373d7e4e3e14fbcbc58d3cb6465406b0a0"
    },
    {
     "path": "src/bbm-updates.js",
@@ -83,20 +83,20 @@
     "sha256": "5d01b7edc7d68657a16a5a726bc08bc6cf3635841e09e687f9ef526759bcc7a5"
    },
    {
+    "path": "src/bbm-legibility.js",
+    "sha256": "b03a891c1b037ab1161ed8c0f796c7e0e41f1756ccbd2835466bfa87e3cc2aed"
+   },
+   {
     "path": "src/bbm-mine.js",
     "sha256": "81988d57828b3b2a65d6ce4c605fc215c56555aac3a67d6b42d722b15653cb93"
    },
    {
     "path": "src/bbm-home.js",
-    "sha256": "1f0549e3ecbd2bb04de7464985dbbcbfc4ecd78f7f9c43312bcab20b63450b22"
+    "sha256": "54ef367d8c685a10aa32eabf8bcece16968b50cd7229f697df2598aded2765ed"
    },
    {
     "path": "src/bbm-news.js",
     "sha256": "7a0381a3f3a9585463cc1fda3b463a02732c4f9ddebc938eb9f9aee788f87f97"
-   },
-   {
-    "path": "src/bbm-legibility.js",
-    "sha256": "c6783ec5bfb0db39a0dbbb2412d298f445e199074b82ece93009acf46fa2eca1"
    },
    {
     "path": "src/bbm-past.js",
@@ -119,8 +119,8 @@
  "copied": [
   {
    "path": "src/bbm.css",
-   "sha256": "0c745baae2029b21175ad8a3d2267190918d5c8e2d725f8d89efac2e6bfcb20c",
-   "bytes": 92229
+   "sha256": "8e8837aca19677b02eeb141062cb01a8cd00a18669b5b96df493164e9a7dfec7",
+   "bytes": 102742
   },
   {
    "path": "src/assets/nba/atl.png",

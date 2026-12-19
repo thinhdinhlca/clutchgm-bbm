@@ -30,13 +30,17 @@ html.cgm-bbm {
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
   /* ---------- App bar: nav + league + search + theme in one sticky row ---------- */
+  /* The site's wrapper ends just below the nav. It would stop the sticky
+     header as soon as the first row scrolled off screen. */
+  .m-0.mr-2:has(> .cgm-appbar) { display: contents; }
   .cgm-appbar {
     align-items: center;
     background: var(--cgm-bar-bg);
     color: var(--cgm-bar-text);
     display: flex;
-    gap: 8px;
-    height: var(--cgm-bar-h);
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-height: 52px;
     padding: 0 12px;
     position: sticky;
     top: 0;
@@ -47,7 +51,8 @@ html.cgm-bbm {
     .navbar-toggler { display: none; }
     .navbar-brand { margin: 0 8px 0 0; order: 0; padding: 0; img { border-radius: 7px; height: 28px; width: auto; } }
     .navbar-nav.mr-auto { flex-direction: row; margin: 0 !important; order: 1; }
-    .navbar-nav.navbar-right { flex-direction: row; margin-left: 4px; order: 3; }
+    .navbar-nav.navbar-right { flex: none; flex-direction: row; margin-left: 4px; order: 3; }
+    .navbar-nav:empty { display: none; }
     .navbar-nav:not(.mr-auto):not(.navbar-right) { flex-direction: row; flex-wrap: nowrap; margin: 0; order: 3; .nav-link { padding: 2px 3px !important; } .badge { font-size: 11px !important; } }
     .nav-link {
       border-radius: 6px;
@@ -60,13 +65,24 @@ html.cgm-bbm {
       &:hover, &[aria-expanded="true"] { background: var(--cgm-bar-ctl); color: #fff !important; text-decoration: none; }
     }
     .dropdown-menu { z-index: 1060; }
+    .dropdown-item { margin-inline: 0; white-space: normal; }
+    @media (min-width: 641px) {
+      /* Bootstrap otherwise expands the bar itself below its md breakpoint. */
+      .navbar-nav .dropdown-menu {
+        max-height: calc(100dvh - var(--cgm-bar-h) - 8px);
+        overflow-y: auto;
+        position: absolute;
+      }
+      .navbar-nav > .dropdown:nth-last-child(-n+3) .dropdown-menu { left: auto; right: 0; }
+    }
 
     .page-title-row {
       align-items: center;
       background: none;
+      border-bottom: 0;
       display: flex;
       flex: 1 1 auto;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       gap: 8px;
       justify-content: flex-end;
       margin: 0;
@@ -93,12 +109,22 @@ html.cgm-bbm {
     .bm-custom-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .modern-filter-btn { align-items: center; display: inline-flex; font-weight: 600; &:hover { background: rgba(255, 255, 255, 0.16) !important; } }
     .modern-filter-btn-icon-only { justify-content: center; padding: 0; width: 34px; }
-    .player-search { padding: 0; }
+    .player-search { margin: 0; padding: 0; }
     .bm-search-box { background: transparent !important; border: 0 !important; box-shadow: none !important; color: #fff !important; height: 32px; padding: 0 10px; &::placeholder { color: rgba(255, 255, 255, 0.55); } }
     .season-progress { align-items: center; display: flex; overflow: hidden; padding: 0; }
     .season-progress-label { color: #fff !important; font-size: 12px !important; padding: 0 12px !important; text-shadow: none !important; }
     .season-progress-fill { background: rgba(99, 102, 241, 0.4) !important; }
     @media (max-width: 1520px) { .page-title-row-season { display: none; } }
+  }
+
+  /* The full navigation needs its own line between the phone menu and
+     the wide layout. Leave search and account controls on the first line. */
+  @media (min-width: 641px) and (max-width: 1100px) {
+    .cgm-appbar {
+      padding-block: 6px;
+      .navbar-nav.mr-auto { flex: 1 0 100%; flex-wrap: wrap; justify-content: space-between; order: 4; }
+      .navbar-nav .nav-link { padding-inline: 4px !important; }
+    }
   }
 
   /* ---------- Favorites strip and page title ---------- */
@@ -129,7 +155,7 @@ html.cgm-bbm {
   .favorites-toolbar-handle, .favorites-toolbar-pill [class*="grip"] { opacity: 0; }
   .favorites-toolbar-pill:hover .favorites-toolbar-handle { opacity: 0.5; }
   .favorites-toolbar-add { flex: none; font-size: 12px; margin-left: auto; padding: 2px 8px; white-space: nowrap; }
-  .cgm-pagehead { margin: 0; padding: 0; h1 { color: var(--cgm-text); font-size: 17px; font-weight: 800; letter-spacing: -0.01em; margin: 0; white-space: nowrap; } .subtitle { display: none; } }
+  .cgm-pagehead { margin: 0; min-width: 0; padding: 0; h1 { color: var(--cgm-text); font-size: 17px; font-weight: 800; letter-spacing: -0.01em; margin: 0; white-space: normal; } .subtitle { display: none; } }
   .cgm-pagehead.cgm-pagehead { padding: 12px 12px 4px !important; }
   .cgm-controlbar .cgm-pagehead.cgm-pagehead { padding: 0 !important; }
   .display-player { align-items: baseline; display: inline-flex; flex-wrap: wrap; gap: 6px; }
@@ -150,7 +176,11 @@ html.cgm-bbm {
     gap: 8px 10px;
     min-height: 48px;
     padding: 8px 12px;
-    .modern-filter-group { margin: 0; padding: 0; }
+    .modern-filter-group { margin: 0; max-width: 100%; min-width: 0; padding: 0; }
+    /* Keep a long list of selections out of the narrow space between
+       the title and the position buttons. */
+    > .cgm-chips:has(> :nth-child(3)):has(~ .cgm-slot:not(:empty)) { flex-basis: 100%; order: 2; }
+    > :empty { display: none; }
   }
   .cgm-filters-toggle {
     background: #4f46e5;
@@ -181,21 +211,23 @@ html.cgm-bbm {
   }
   .cgm-chip-label { color: var(--cgm-faint); font-size: 11px; }
   .cgm-chip-value { font-weight: 700; }
-  .cgm-slot { align-items: center; display: flex; flex: none; gap: 6px; }
+  .cgm-slot { align-items: center; display: flex; flex: none; flex-wrap: wrap; gap: 6px; max-width: 100%; }
   /* The choices a reader makes while they read: the player filter and the team
      the projections are for. They stay in the bar, where they are always in
      sight. */
-  .cgm-controlbar .cgm-choices { align-items: center; display: flex; flex: none; gap: 8px; }
+  .cgm-controlbar .cgm-choices { gap: 8px; }
   .cgm-controlbar .cgm-choices select { background: var(--cgm-surface); border: 1px solid var(--cgm-line); border-radius: 8px; color: var(--cgm-text); font-size: 12.5px; max-width: 150px; padding: 5px 8px; }
   .cgm-controlbar .cgm-choices .modern-filter-group,
   .cgm-controlbar .cgm-choices .row { margin: 0; }
   /* The site's own select keeps its arrow at the wrapper's edge, so the wrapper
      has to shrink with the select. */
   .cgm-controlbar .cgm-choices .bm-native-select { min-width: 0; }
+  .cgm-controlbar .cgm-choices .bm-native-select-input { min-height: 32px; padding-right: 28px; }
   .cgm-controlbar .cgm-choices .col- { flex: 0 0 auto; padding: 0; }
   .cgm-controlbar .cgm-choices .clearfix { padding: 0; }
   .cgm-actions { margin-left: auto; }
-  .cgm-positions .modern-filter-badges { display: flex; flex-wrap: nowrap; gap: 4px; }
+  .cgm-positions .modern-filter-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+  .cgm-positions .badge-checkbox { margin: 0; }
   .cgm-controlbar .modern-filter-btn, .cgm-controlbar .modern-filter-btn-primary { font-size: 12px; height: 32px; padding: 0 11px; }
   .cgm-drawer {
     background: var(--cgm-surface);
@@ -205,11 +237,37 @@ html.cgm-bbm {
     display: none;
     margin: 0 12px 10px;
     max-height: min(62vh, calc(100vh - var(--cgm-bar-h) - 24px));
+    max-height: min(62dvh, calc(100dvh - var(--cgm-bar-h) - var(--cgm-zone-h) - 16px));
     overflow: auto;
     padding: 14px 16px;
     position: relative;
+    scroll-margin-top: calc(var(--cgm-bar-h) + var(--cgm-zone-h) + 1px);
   }
   .cgm-zone.cgm-open ~ .cgm-drawer { display: block; }
+
+  /* The column editor and custom values share a Bootstrap row. Give each
+     editor a full row when there isn't room to fit both sets of controls. */
+  .cgm-drawer {
+    .modern-filter-group:has(> #EditDisplayColumns) { width: 100%; }
+    .col-:has(> :is(.display-columns, .custom-values)) { flex: 1 1 32rem; min-width: 0; }
+    .custom-values { container-type: inline-size; }
+    .custom-values-item, .custom-values-footer, .custom-values-control { flex-wrap: wrap; }
+    @container (max-width: 49rem) {
+      .custom-values-create { grid-auto-columns: minmax(0, 1fr); grid-template-rows: repeat(4, auto); }
+    }
+    @container (max-width: 30rem) {
+      .custom-values-create { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+      .custom-values-label:empty { display: none; }
+    }
+  }
+  :is(.cgm-drawer, .cgm-section-panel) {
+    .display-columns-bar, .display-columns-footer { flex-wrap: wrap; }
+    .display-columns-groups { column-width: 12rem; }
+    .display-columns-search input[type="text"] { padding-left: 31px; }
+    @media (max-width: 680px) {
+      .display-columns-search { flex-basis: 100%; max-width: none; min-width: 0; }
+    }
+  }
 
   /* ---------- Boards: every data table ---------- */
   .cgm-board {
@@ -220,7 +278,10 @@ html.cgm-bbm {
     max-width: min(calc(100% - 24px), calc(100vw - 24px));
     overflow: auto;
     width: auto !important;
-    &.cgm-board--tall { max-height: calc(100vh - var(--cgm-bar-h) - var(--cgm-zone-h) - 36px); }
+    &.cgm-board--tall {
+      max-height: calc(100vh - var(--cgm-bar-h) - var(--cgm-zone-h) - 36px);
+      max-height: calc(100dvh - var(--cgm-bar-h) - var(--cgm-zone-h) - 36px);
+    }
     table { margin: 0; min-width: 100%; width: auto; }
     th {
       background: #172033 !important;
@@ -285,10 +346,8 @@ html.cgm-bbm {
   .cgm-tabs .cgm-seg { background: none; border-bottom: 1px solid var(--cgm-line); border-radius: 0; display: inline-flex; gap: 4px; padding: 0; }
   .cgm-tabs .cgm-seg-btn { border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 14px; margin-bottom: -1px; padding: 10px 22px; &[aria-pressed="true"] { background: none; border-bottom-color: var(--cgm-accent); box-shadow: none; } }
   .cgm-panel[hidden] { display: none !important; }
-  /* The news feed uses the full home width. Wide windows pair the compact
-     cards two across. The original home column can still have inline size
-     limits when the phone loads a cached copy of the page script. */
-  .cgm-home .cgm-news > .col- { max-width: 100% !important; min-width: 0 !important; }
+  /* Remove the site's inline column caps before laying out two cards across. */
+  .cgm-home :is(.cgm-news, .cgm-comments) > .col- { max-width: 100% !important; min-width: 0 !important; }
   .cgm-news .cgm-stories { max-width: none; }
   @media (min-width: 1100px) {
     .cgm-news .cgm-stories { column-gap: 64px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 24px; }
@@ -330,11 +389,11 @@ html.cgm-bbm {
   .cgm-match { background: none; border: 0; border-radius: 0; padding: 14px 2px 16px; }
   .cgm-match + .cgm-match { border-top: 1px solid var(--cgm-line-soft); }
   .cgm-match-head { align-items: baseline; display: flex; gap: 10px; justify-content: space-between; margin-bottom: 10px; }
-  .cgm-match-league { color: var(--cgm-faint); font-size: 11px; font-weight: 800; letter-spacing: 0.06em; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+  .cgm-match-league { color: var(--cgm-faint); font-size: 11px; font-weight: 800; letter-spacing: 0.06em; min-width: 0; overflow-wrap: anywhere; text-transform: uppercase; }
   .cgm-match-head a { font-size: 12px; white-space: nowrap; }
   .cgm-match-score { align-items: center; display: flex; gap: 12px; }
   .cgm-match-team { align-items: baseline; display: flex; flex: 1; gap: 6px; min-width: 0; }
-  .cgm-match-name { font-size: 14px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cgm-match-name { font-size: 14px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
   .cgm-match-team:last-child { justify-content: flex-end; }
   /* How many players the side's numbers are built from, so the reader can see
      it against the roster they have. */
@@ -689,7 +748,7 @@ html.cgm-bbm {
   .cgm-show-all { background: none; border: 0; color: var(--cgm-accent); cursor: pointer; font-size: 12px; font-weight: 600; margin-top: 6px; padding: 4px 0; }
 
   /* depth charts: team cards */
-  .cgm-teamgrid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); padding: 12px; }
+  .cgm-teamgrid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); padding: 12px; }
   .cgm-teamcard {
     background: var(--cgm-surface);
     border: 1px solid var(--cgm-line);
@@ -792,20 +851,28 @@ html.cgm-bbm {
      on the name's line instead of hanging below it. The tags keep their own
      size and the name gives way when the row is narrow. */
   .cgm-comment .display-player { align-items: center; display: inline-flex; flex-wrap: nowrap; gap: 4px; min-width: 0; }
-  .cgm-comment .display-player-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* The player the comment is about leads the row; the commenter's name and
      the age follow it. */
-  .cgm-comment .display-player-name { color: var(--cgm-text) !important; font-size: 15px !important; font-weight: 800 !important; letter-spacing: 0.01em; text-transform: uppercase; }
+  .cgm-comment .display-player-name {
+    color: var(--cgm-text) !important;
+    font-size: 15px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.01em;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-transform: uppercase;
+    white-space: normal;
+  }
   .cgm-comment .display-player-team, .cgm-comment .display-player-pos { align-items: center; display: inline-flex; flex: none; font-size: 10px !important; height: 18px; margin: 0 !important; padding: 0 6px; }
-  .cgm-comment .cgm-comment-meta { align-items: center; display: flex; flex: none; gap: 8px; }
-  .cgm-comment .cgm-comment-who { white-space: nowrap; }
+  .cgm-comment .cgm-comment-meta { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 8px; max-width: 100%; }
+  .cgm-comment .cgm-comment-who { overflow-wrap: anywhere; }
   .cgm-comment .cgm-comment-time { color: var(--cgm-faint); font-size: 11.5px; white-space: nowrap; }
   /* The site's filter link is a small control on the name's line, not a
      triangle floating above it. */
   .cgm-comment .bm-tooltip-wrap { align-items: center; display: inline-flex; }
   .cgm-comment .comment-card-viewall { align-items: center; border-radius: 6px; color: var(--cgm-muted); display: inline-flex; height: 20px; justify-content: center; margin-left: 0; width: 20px; }
   .cgm-comment .comment-card-viewall:hover { background: var(--cgm-line-soft); color: var(--cgm-accent); }
-  .cgm-comment .comment-card-text { color: var(--cgm-muted); font-size: 13px; line-height: 1.55; margin: 6px 0 0; max-width: 620px; padding-left: var(--cgm-rail); white-space: pre-line; }
+  .cgm-comment .comment-card-text { color: var(--cgm-muted); font-size: 13px; line-height: 1.55; margin: 6px 0 0; max-width: 620px; overflow-wrap: anywhere; padding-left: var(--cgm-rail); white-space: pre-line; }
   .cgm-comment .comment-card-actions { align-items: center; display: flex; gap: 14px; margin: 8px 0 0; padding-left: var(--cgm-rail); }
   .cgm-comment .cgm-head { height: 28px; width: 28px; }
   /* The commenter's name is a byline, not a headline: it is smaller than the
@@ -869,12 +936,13 @@ html.cgm-bbm {
     background: var(--cgm-surface);
     border: 1px solid var(--cgm-line);
     border-radius: 10px;
-    gap: 24px;
+    flex-wrap: wrap !important;
+    gap: 12px 24px;
     margin: 12px 0 16px;
-    /* The picker is the site's own fixed width; on a narrow window the block
-       scrolls sideways rather than pushing the page out. */
     overflow-x: auto;
     padding: 14px 16px;
+    > [class*="col"] { max-width: 100%; min-width: 0; }
+    select[multiple] { width: 100%; }
   }
   /* The calendars are the site's own widget; they take the redesign's frame. */
   &.cgm-page-weeklyprojections table[id$="Calendar"] { border-color: var(--cgm-line) !important; border-radius: 8px; overflow: hidden; }
@@ -895,9 +963,6 @@ html.cgm-bbm {
   &.cgm-page-userpolls .container { max-width: none; }
   &.cgm-page-userpolls .q-up-heading { color: var(--cgm-text) !important; font-size: 13px; font-weight: 800; letter-spacing: 0.02em; margin: 0 0 4px; text-transform: uppercase; }
   &.cgm-page-userpolls .q-up-holder { align-items: start; border-bottom: 0; column-gap: 64px; display: grid; grid-template-columns: minmax(0, 1fr); }
-  /* The site's own button carries its own brand glow, which is warm and does
-     not match the redesign's indigo. */
-  &.cgm-page-userpolls input[type="submit"].modern-filter-btn-primary { background: #4f46e5 !important; border-color: #4f46e5 !important; box-shadow: none !important; color: #fff !important; }
   /* The page's own controls keep their nodes and their postbacks, and take the
      redesign's flat look: the site's toggle pills become small pills of the
      redesign's own, and the panel behind them goes. */
@@ -906,6 +971,7 @@ html.cgm-bbm {
   &.cgm-page-userpolls .adv-controls input[type="checkbox"]:checked + label { background: var(--cgm-accent-soft); border-color: color-mix(in srgb, var(--cgm-accent) 45%, var(--cgm-line)); color: color-mix(in srgb, var(--cgm-accent) 60%, var(--cgm-text)); }
   &.cgm-page-userpolls .adv-controls .ml-2 { align-items: center; color: var(--cgm-muted); display: inline-flex; font-size: 12px; gap: 6px; margin-left: 0 !important; }
   &.cgm-page-userpolls .adv-controls select { background: var(--cgm-surface); border: 1px solid var(--cgm-line); border-radius: 8px; color: var(--cgm-text); font-size: 12.5px; padding: 4px 8px; }
+  &.cgm-page-userpolls .adv-controls .bm-native-select-input { padding-right: 28px; }
   &.cgm-page-userpolls .clearfix { color: var(--cgm-muted); padding: 10px 0 0; }
   &.cgm-page-userpolls .clearfix label { font-size: 12px; }
   &.cgm-page-userpolls .p-2 { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 16px; }
@@ -932,7 +998,13 @@ html.cgm-bbm {
   .user-poll-option { background: var(--cgm-surface) !important; border: 1px solid var(--cgm-line) !important; border-radius: 6px; }
 
   /* ---------- Contrast fixes for the site's own chips and badges ---------- */
-  .cgm-controlbar .modern-filter-btn-primary { background: #4f46e5 !important; border-color: #4f46e5 !important; color: #fff !important; }
+  .cgm-controlbar .modern-filter-btn-primary, input[type="submit"].modern-filter-btn-primary {
+    background: #4f46e5 !important;
+    border-color: #4f46e5 !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    &:hover { background: #4338ca !important; }
+  }
   .cgm-positions .badge-checkbox input:checked + .badge-label { background: color-mix(in srgb, var(--pos-color, #475569) 70%, #000) !important; border-color: transparent !important; color: #fff !important; }
   .monster-bar-games { color: #0b3d91 !important; }
   .monster-bar-measure { color: #334155 !important; }
@@ -966,19 +1038,63 @@ html.cgm-bbm {
   .dt-pos[aria-pressed="true"] { background: #b45309 !important; color: #fff !important; }
   .dt-jump-label { color: var(--cgm-muted); }
   .dt-tier-n { color: color-mix(in srgb, currentColor 30%, var(--cgm-text)) !important; }
+  @media (max-width: 640px) {
+    .dt-toolbar { gap: 8px; }
+    .dt-search { flex: 1; min-width: 0; }
+    .cgm-tier-all { min-height: 34px; }
+    .dt-positions { width: 100%; }
+    .dt-pos { flex: 1; min-height: 34px; min-width: 0; padding-inline: 6px; }
+    .dt-player { gap: 4px 8px; grid-template-columns: 24px minmax(0, 1fr); overflow-wrap: anywhere; }
+    .dt-player-note { grid-column: 2; }
+  }
 
   .alert { font-size: 12.5px; line-height: 1.3; margin: 4px 12px !important; padding: 4px 12px !important; }
 
   .cgm-board td[style*="background-color"]:not(.cgm-heat) a { color: #1e3a8a !important; }
 
   /* ---------- Folded sections, forms and the trade picker ---------- */
+  .cgm-zone ~ .modern-filter-section .modern-filter-group {
+    max-width: 100%;
+    min-width: 0;
+    input, select, textarea { max-width: 100%; }
+  }
   .cgm-fold { background: var(--cgm-surface); border: 1px solid var(--cgm-line); border-radius: 10px; margin: 8px 12px; > summary { cursor: pointer; font-size: 12.5px; font-weight: 700; padding: 8px 12px; } &[open] > summary { border-bottom: 1px solid var(--cgm-line); } }
   select[multiple], select[size] { background: var(--cgm-surface); border: 1px solid var(--cgm-line); border-radius: 8px; color: var(--cgm-text); padding: 4px; max-width: 100%; }
   select[multiple] option { border-radius: 4px; padding: 2px 6px; }
   input[type="submit"]:not(.modern-filter-btn), input[type="button"]:not(.modern-filter-btn) { background: var(--cgm-surface); border: 1px solid var(--cgm-line); border-radius: 8px; color: var(--cgm-text); cursor: pointer; font-size: 12.5px; font-weight: 600; padding: 5px 12px; &:hover { border-color: var(--cgm-accent); } }
   input[type="text"]:not(.bm-search-box), input[type="number"], input[type="date"], textarea { background: var(--cgm-surface); border: 1px solid var(--cgm-line); border-radius: 8px; color: var(--cgm-text); padding: 5px 8px; }
-  /* Give / Get side by side instead of stacked. */
-  table[cellpadding="4"]:has(select[multiple]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px 12px; tbody, tr { display: contents; } td { vertical-align: top; } select { width: 100% !important; } }
+  /* Trade Analysis nests three player pickers inside layout tables. Give
+     each list a share of the row, then stack them as the window narrows. */
+  &.cgm-page-tradeanalysis {
+    .modern-filter-group:has(#ContentPlaceHolder1_AvailablePlayersListBox) { min-width: 0; width: 100%; }
+    .nowrap-table:has(#ContentPlaceHolder1_AvailablePlayersListBox) {
+      display: block;
+      :where(table, tbody, tr, td):where(:has(#ContentPlaceHolder1_AvailablePlayersListBox)) { display: block; }
+      table[cellpadding="3"] > tbody > tr {
+        align-items: start;
+        display: grid;
+        gap: 12px;
+        grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+      }
+      td { min-width: 0; white-space: normal; }
+      select[multiple] { width: 100% !important; }
+      table[cellpadding="4"] {
+        display: grid;
+        gap: 8px;
+        grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+        width: 100%;
+        tbody, tr { display: contents; }
+      }
+      @media (max-width: 1000px) {
+        table[cellpadding="4"] { grid-template-columns: auto minmax(0, 1fr); }
+      }
+      @media (max-width: 640px) {
+        table[cellpadding="3"] > tbody > tr { grid-template-columns: minmax(0, 1fr); }
+        #ContentPlaceHolder1_AvailablePlayersListBox { max-height: 32dvh; }
+        table[cellpadding="4"] input[type="submit"]:not([name="SWAP"]) { width: 72px !important; }
+      }
+    }
+  }
 
   /* Trade Monster: the two team boards split the row evenly and the free agent
      list drops below them at full width, instead of three narrow columns. The
@@ -988,8 +1104,11 @@ html.cgm-bbm {
     display: grid;
     gap: 12px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    margin-inline: 0;
     > [class*="col"] { flex: none; margin: 0 !important; max-width: none; min-width: 0; padding: 0; }
     > [class*="col"]:has(#FADD) { grid-column: 1 / -1; }
+    .bm-native-select, select { max-width: 100%; min-width: 0; }
+    @media (max-width: 760px) { grid-template-columns: minmax(0, 1fr); }
   }
 
   /* Trade Monster keeps its six trade submits inside its filter panel — the four
@@ -1012,6 +1131,12 @@ html.cgm-bbm {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 10px;
+    @media (max-width: 640px) {
+      align-items: stretch;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      .modern-filter-btn { height: auto; min-height: 36px; padding: 6px 4px; white-space: normal; }
+    }
   }
 
   /* Player details hero: photo left, name with status center, and the facts
@@ -1266,11 +1391,7 @@ html.cgm-bbm {
     .tracked-league-bar { max-width: 100%; }
     .tracked-league-bar-label { flex: none; }
     .tracked-league-bar-value { min-width: 0; }
-    .cgm-comment-meta { flex-wrap: wrap; max-width: 100%; }
-    .cgm-comment-who { white-space: normal; }
     .col-:has(.news-card) { min-width: 0 !important; max-width: 100% !important; }
-    .display-columns-bar, .display-columns-footer { flex-wrap: wrap; }
-    .display-columns-groups { column-width: 12rem; }
   }
   @media (max-width: 680px) {
     &.cgm-page-playerinfo .cgm-section-panel {
@@ -1278,7 +1399,6 @@ html.cgm-bbm {
       .tracked-league-bar-section { min-width: 0; }
       .tracked-league-bar-divider { height: 1px; min-height: 0; width: 100%; }
       .tracked-league-bar-section--owner { border-radius: 0; }
-      .display-columns-search { flex-basis: 100%; max-width: none; min-width: 0; }
     }
   }
 
@@ -1558,23 +1678,6 @@ html.cgm-bbm {
     &.cgm-page-playerinfo .cgm-toggle label:not([class]) { margin: 0; }
   }
 
-  /* Between the phone menu and the wide navigation, let the search and
-     league controls wrap instead of widening the whole player page. */
-  @media (min-width: 641px) {
-    &.cgm-page-playerinfo .cgm-appbar { flex-wrap: wrap; height: auto; min-height: 52px; }
-  }
-  @media (min-width: 641px) and (max-width: 1100px) {
-    &.cgm-page-playerinfo .cgm-appbar { gap: 4px 8px; padding-block: 6px; }
-    &.cgm-page-playerinfo .cgm-appbar .navbar-nav.mr-auto {
-      flex: 1 0 100%;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      order: 4;
-    }
-    &.cgm-page-playerinfo .cgm-appbar .navbar-nav .nav-link { padding-inline: 4px !important; }
-    &.cgm-page-playerinfo .cgm-appbar .page-title-row { flex-wrap: wrap; }
-  }
-
   /* Stat toggles ship hardcoded pale fills that stay bright in dark mode.
      Recolor them as theme chips; each label's own checkbox keeps the state. */
   &.cgm-page-playerinfo label:not([class]) {
@@ -1598,6 +1701,86 @@ html.cgm-bbm {
   &.cgm-page-playerinfo .container-fluid > .col-sm-auto.p-2,
   &.cgm-page-playerinfo .container-fluid > .col-.p-2 { max-width: none !important; width: 100%; }
   td > p.minP { margin: 0 0 4px; }
+
+  /* Live Results: its three tables (All Players, Top Free Agents, My Players)
+     share one Bootstrap .container, which stops at 1140px. On a wide window
+     that leaves a third of the page empty while the widest table still
+     scrolls, so the container takes the width the boards already use. */
+  &.cgm-page-dailysummary .container { max-width: none; }
+  &.cgm-page-dailysummary .container:has(.cgm-board) { padding-inline: 0; }
+
+  /* The site floats a fixed-width table for every game. Keep both lineups
+     together and start a new row when the next game no longer fits. */
+  &.cgm-page-nbalineups #ContentPlaceHolder1_UpdatePanel {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+    > :not(.float-left) { grid-column: 1 / -1; min-width: 0; }
+    > .container-fluid.float-left {
+      margin: 0 !important;
+      min-width: 0;
+      padding: 0 !important;
+      width: auto !important;
+    }
+    .card-body.row { margin: 0; }
+    .card-body .col- { min-width: 0; padding-inline: 6px !important; }
+    .cgm-board {
+      margin: 0;
+      max-width: 100%;
+      th[colspan], td { white-space: normal; }
+      td:first-child { width: 1%; }
+      td:not(:first-child) { overflow-wrap: anywhere; width: 49%; }
+      .cgm-id { max-width: 100%; }
+    }
+  }
+
+  /* Notes carry the site's full container width plus a margin on each side. */
+  &.cgm-page-boxscores .container.border.m-4 {
+    margin-inline: 12px !important;
+    max-width: none;
+    width: auto;
+  }
+
+  /* The Draft Kit puts two fixed-width article lists inside a narrower row. */
+  &.cgm-page-draftkit .row.container:has(.news-card) {
+    column-gap: 24px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 0 !important;
+    max-width: 75rem;
+    padding-inline: 0;
+    @media (min-width: 768px) { grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); }
+    > .col-sm-auto { max-width: none !important; min-width: 0; padding: 0; }
+    h4 { font-size: 18px; font-weight: 800; }
+    .card-body, .card-title, .card-text { margin: 0 !important; padding: 0 !important; }
+    .card-title { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+    .card-title small { display: block; margin-top: 4px; }
+    .badge-comments { background-color: #1d4ed8; color: #fff; transition: none; }
+    .card-text { margin-top: 6px !important; }
+  }
+
+  /* Keep related reading and videos in document order across both widths. */
+  &.cgm-page-articles .container-fluid:has(> .container.ml-1),
+  &.cgm-page-questionsanswered .container:has(> .card-based),
+  &.cgm-page-tutorials .container-fluid:has(> .card) {
+    display: grid;
+    gap: 14px 24px;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
+    @media (min-width: 1024px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    > .container, > .card-based { margin: 0 !important; max-width: none; min-width: 0; overflow-wrap: anywhere; }
+    > .container { padding: 0; }
+    > .container > .border-bottom { border-color: var(--cgm-line) !important; height: 100%; }
+  }
+  &.cgm-page-questionsanswered .container:has(> .card-based) { padding-inline: 0; }
+  &.cgm-page-tutorials .card {
+    background: var(--cgm-surface);
+    border-color: var(--cgm-line);
+    .card-header, .card-body { padding: 12px; }
+    .card-header { background: var(--cgm-line-soft); border-color: var(--cgm-line); }
+    .card-body { align-content: end; }
+    iframe { aspect-ratio: 16 / 9; display: block; height: auto; width: 100%; }
+  }
 
   /* ---------- Team logos and player headshots ---------- */
   .cgm-id { align-items: center; display: inline-flex; gap: 6px; min-width: 0; vertical-align: middle; }
@@ -1630,16 +1813,37 @@ html.cgm-bbm {
   /* A board's column must not grow to the table's width and push the page sideways. */
   .row:has(.cgm-board) { min-width: 0; > [class*="col"] { flex: 0 1 auto; max-width: 100%; min-width: 0; } }
 
-  /* ---------- Narrow: tabs go full width ----------
-     One tab is visible at a time, so there is nothing to reflow; the tab bar
-     itself just takes the width. */
+  /* Filters stay on screen while readers move through the stats. Long
+     selection lists get one scrollable row of their own. */
+  @media (max-width: 1100px) {
+    .cgm-controlbar {
+      gap: 6px 8px;
+      padding: 6px 0;
+      > .cgm-chips {
+        flex: 1 1 100%;
+        flex-wrap: nowrap;
+        order: 2;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        .cgm-chip { flex: none; min-height: 32px; white-space: nowrap; }
+      }
+    }
+    .cgm-drawer {
+      margin-inline: 0;
+      padding: 12px;
+      .modern-filter-group, .bm-custom-select, .bm-native-select, select { max-width: 100%; min-width: 0; }
+    }
+  }
+  /* With a shallow viewport, let the filters scroll away above the table. */
+  @media (max-height: 600px) {
+    .cgm-zone { position: static; }
+    .cgm-board.cgm-board--tall { max-height: calc(100dvh - var(--cgm-bar-h) - 24px); }
+    .cgm-drawer { scroll-margin-top: var(--cgm-bar-h); }
+  }
+
   @media (max-width: 980px) {
-    .cgm-tabs .cgm-seg { display: flex; max-width: 100%; overflow-x: auto; }
-    /* The labels keep their own width and stay on one line: four labels of
-       different lengths wrapping differently read as a broken strip. The strip
-       scrolls sideways only when the window cannot hold all four. */
-    .cgm-tabs .cgm-seg-btn { flex: 0 0 auto; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
-    .cgm-match-score { flex-wrap: wrap; }
+    .cgm-tabs .cgm-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .cgm-tabs .cgm-seg-btn { line-height: 1.25; min-height: 44px; min-width: 0; padding-inline: 4px; text-wrap: balance; white-space: normal; }
   }
 
   /* ---------- Phone: the bar folds behind the site's own menu button ----------
@@ -1649,13 +1853,7 @@ html.cgm-bbm {
      in the bar, one tap away. */
   @media (max-width: 640px) {
     .cgm-appbar {
-      flex-wrap: wrap;
-      height: auto;
-      /* Not var(--cgm-bar-h): that value is this bar's measured height, so a
-         floor taken from it would never let the bar shrink again after the
-         panel closes. */
-      min-height: 52px;
-      padding: 6px 10px 0;
+      padding: 6px 12px;
       row-gap: 0;
     }
     .cgm-appbar .navbar-toggler {
@@ -1665,11 +1863,20 @@ html.cgm-bbm {
       display: inline-flex;
       height: 34px;
       justify-content: center;
+      margin-left: auto;
       order: 5;
+      padding: 0;
       width: 40px;
     }
+    .cgm-appbar .navbar-toggler-icon { height: 22px; width: 22px; }
     .cgm-appbar .navbar-collapse.show,
     .cgm-appbar .navbar-collapse.collapsing { display: block !important; flex: 1 0 100%; order: 9; padding-bottom: 10px; }
+    .cgm-appbar .navbar-collapse.show {
+      max-height: calc(100vh - 56px);
+      max-height: calc(100dvh - 56px - env(safe-area-inset-bottom));
+      min-width: 0;
+      overflow-y: auto;
+    }
     .cgm-appbar .navbar-collapse:not(.show):not(.collapsing) { display: none !important; }
     .cgm-appbar .navbar-nav.mr-auto,
     .cgm-appbar .navbar-nav.navbar-right,
@@ -1677,13 +1884,66 @@ html.cgm-bbm {
     .cgm-appbar .navbar-nav .nav-link { padding: 7px 4px !important; }
     .cgm-appbar .navbar-nav .dropdown-menu { position: static; }
     .cgm-appbar .bm-tooltip-wrap:has(> button[name="pageTitleRowDarkToggle"]) { margin-left: auto; order: 4; }
+    .cgm-appbar:has(button[name="pageTitleRowDarkToggle"]) .navbar-toggler { margin-left: 0; }
     .cgm-appbar .page-title-row { flex-wrap: wrap; gap: 8px; justify-content: flex-start; padding: 6px 0 2px; }
     .cgm-appbar .page-title-row-league { flex: 1 1 100%; }
     .cgm-appbar .page-title-row-search { flex: 1 1 150px; }
     .cgm-appbar .page-title-row-season { display: none; }
 
-    .cgm-home { padding: 12px 10px 20px; }
-    .cgm-tabs .cgm-seg-btn { font-size: 12.5px; padding-left: 4px; padding-right: 4px; }
+    .cgm-controlbar { gap: 4px 6px; padding-block: 4px; }
+    .cgm-controlbar .cgm-pagehead { flex: 1 1 auto; }
+    .cgm-controlbar .cgm-pagehead h1 { font-size: 16px; }
+    .cgm-controlbar .cgm-choices:has(+ .cgm-positions) { margin-right: auto; }
+    .cgm-controlbar .cgm-choices:has(> :nth-child(2)) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      .clearfix, .col-, .bm-native-select, select { max-width: 100%; min-width: 0; width: 100%; }
+    }
+    .cgm-controlbar .cgm-positions { flex: 1 1 100%; order: 1; }
+    .cgm-controlbar .cgm-positions .modern-filter-group { width: 100%; }
+    .cgm-controlbar .cgm-positions .modern-filter-badges { gap: 3px; }
+    .cgm-controlbar .cgm-positions .badge-checkbox { flex: 1; }
+    .cgm-controlbar .cgm-positions .badge-label { min-width: 0; padding-inline: 5px; width: 100%; }
+    .cgm-controlbar .modern-filter-btn { padding-inline: 6px; }
+    @media (max-width: 555px) {
+      .cgm-controlbar .cgm-choices:has(> :nth-child(2)) { flex: 1 1 100%; }
+    }
+    .cgm-board {
+      margin-inline: 0;
+      max-width: 100%;
+      :is(th, td) { padding-inline: 5px !important; }
+      td.cgm-sticky-col {
+        --cgm-name-width: clamp(130px, 40vw, 172px);
+        max-width: var(--cgm-name-width);
+        min-width: var(--cgm-name-width);
+        white-space: normal;
+      }
+      .cgm-sticky-col .cgm-id { max-width: 100%; }
+      .cgm-sticky-col a { overflow-wrap: anywhere; white-space: normal; }
+    }
+
+    &.cgm-page-schedulegrid {
+      .schedule-grid-controls { gap: 10px; margin-block: 12px; }
+      .schedule-grid-control-group { flex-wrap: wrap; gap: 4px 10px; max-width: 100%; }
+      .schedule-grid-control-label { white-space: nowrap; }
+    }
+
+    .cgm-home, .cgm-feed { padding: 8px 0 20px; }
+    .cgm-tabs .cgm-seg { gap: 0; }
+    .cgm-tabs .cgm-seg-btn { font-size: 12.5px; padding-inline: 1px; }
+    .cgm-match-score { gap: 6px; }
+    .cgm-match-team { align-items: flex-start; flex-direction: column; gap: 2px; }
+    .cgm-match-team:last-child { align-items: flex-end; text-align: right; }
+    .cgm-match-count { order: 1; }
+    /* Put the day picker beside the title, leaving the full row for the
+       status filters instead of squeezing them into a tall narrow column. */
+    .cgm-news .cgm-panelhead:has(.cgm-newsbar) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      .cgm-panelhead-left { display: contents; }
+      .cgm-newsbar { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+      .cgm-feed-days { grid-column: 2; grid-row: 1; }
+    }
     .cgm-today-stamp { margin-left: 0; }
     .cgm-today-meta { margin-left: 0; }
     .cgm-news .cgm-stories { display: block; }

@@ -21,10 +21,10 @@
 //   src/bbm-live.js
 //   src/bbm-boxsheet.js
 //   src/bbm-today.js
+//   src/bbm-legibility.js
 //   src/bbm-mine.js
 //   src/bbm-home.js
 //   src/bbm-news.js
-//   src/bbm-legibility.js
 //   src/bbm-past.js
 //   src/bbm-player.js
 //   src/bbm-tiers.js
@@ -357,9 +357,14 @@ function stickName(table) {
   if (!header) return;
   const index = cellsOf(header).findIndex((cell) => /^(name|player)$/i.test(cell.textContent.trim()));
   if (index < 0) return;
+  // On Hot Players seven metrics precede the name. Keep each original cell
+  // and its sort link, but lead with the player on this flat table.
+  const lead = table.closest(".cgm-page-hotplayers") && !table.querySelector("col, [colspan], [rowspan]");
   for (const row of table.rows) {
     const cells = cellsOf(row);
-    if (cells.length === header.children.length) cells[index].classList.add("cgm-sticky-col");
+    if (cells.length !== header.children.length) continue;
+    cells[index].classList.add("cgm-sticky-col");
+    if (lead) row.prepend(cells[index]);
   }
 }
 
@@ -1164,15 +1169,15 @@ function compactActionCard(container, card) {
 
 // The page's own content leaves the drawer with the rest of the page: a
 // section that holds no setting is page content, and it belongs on the page,
-// not behind a button. Returns the node the next one is placed after.
-function moveContentOut(container, zone, bar) {
+// not behind a button. Return the controls that belong in the bar.
+function moveContentOut(container) {
   // Small content tables that sit above the page's main table fold away, so
   // the main table starts near the top.
   const rowsIn = (section) => Math.max(0, ...[...section.querySelectorAll("table")].map((table) => table.rows.length));
   const mainRowsAfter = (section) => Math.max(0, ...[...document.querySelectorAll("table")]
     .filter((table) => !section.contains(table) && section.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING)
     .map((table) => table.rows.length));
-  let anchor = zone;
+  let anchor = container;
   for (const section of [...container.querySelectorAll(":scope > .modern-filter-section")]) {
     if (isFilterSection(section) || !isContentSection(section)) continue;
     let moved = section;
@@ -1195,14 +1200,11 @@ function moveContentOut(container, zone, bar) {
   // are the choices the reader makes there, not settings, so they stay out of
   // the drawer with the rest of the page.
   const pickDays = container.querySelector(":scope > div:has(#PICKDAYSCB)");
-  if (pickDays) {
-    anchor.after(pickDays);
-    anchor = pickDays;
-  }
+  if (pickDays) anchor.after(pickDays);
   const choices = make("div", "cgm-slot cgm-choices");
   if (playerFilter) choices.append(playerFilter);
   if (team) choices.append(team);
-  return { anchor, choices };
+  return choices;
 }
 
 function buildControlBar() {
@@ -1223,7 +1225,9 @@ function buildControlBar() {
   const actionsCard = [...container.querySelectorAll(":scope > .modern-filter-section")]
     .find((section) => [...section.querySelectorAll("input[type='submit'][name]")].some((node) => ACTION_NAMES.test(node.name)));
 
-  const moved = moveContentOut(container, zone, bar);
+  // Keep the drawer beside its toggle. The trade picker and draft tools
+  // follow the drawer, so opening it never puts it below a tall player list.
+  const choices = moveContentOut(container);
   compactActionCard(container, actionsCard);
 
   const title = document.querySelector(".cgm-pagehead");
@@ -1237,7 +1241,7 @@ function buildControlBar() {
   const chipRow = make("div", "cgm-chips");
   bar.append(chipRow);
   // The choices a reader makes while they read sit after the chips.
-  if (moved.choices.children.length) chipRow.after(moved.choices);
+  if (choices.children.length) chipRow.after(choices);
   const positions = container.querySelector("#PositionsFilterControl");
   if (positions) {
     const slot = make("div", "cgm-slot cgm-positions");
@@ -1257,6 +1261,9 @@ function buildControlBar() {
   const setOpen = (open) => {
     zone.classList.toggle("cgm-open", open);
     toggle.setAttribute("aria-expanded", String(open));
+    // The sticky button can stay visible after the drawer's place in the
+    // document has scrolled above the screen.
+    if (open) container.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
   toggle.addEventListener("click", () => setOpen(!zone.classList.contains("cgm-open")));
   // Only a chip opens the drawer: a click on the bar's empty space must not
@@ -1271,7 +1278,8 @@ function buildControlBar() {
 
   const publish = () => document.documentElement.style.setProperty("--cgm-zone-h", `${bar.offsetHeight}px`);
   publish();
-  addEventListener("resize", publish);
+  // Late site styles and league labels can reflow the bar without a window resize.
+  new ResizeObserver(publish).observe(bar, { box: "border-box" });
 }
 return { buildControlBar };
 })();
@@ -3400,6 +3408,64 @@ function renderToday(panel) {
 return { scoreCell, gameState, todayBoard, boardDate, boardNumber, todayNumber, renderToday };
 })();
 
+// ---- src/bbm-legibility.js
+const { fixLegibility } = (() => {
+// The site colours some text for the opposite theme (white on a pale row, dark
+// orange on a dark header). Where text is demonstrably under 4.5:1 against its
+// real backdrop, move that one element's colour toward black or white until it
+// reads. Nothing else is touched, so correct styling is never overridden.
+
+
+const SKIP = /^(SCRIPT|STYLE|OPTION|SVG|PATH|I|INPUT|SELECT|TEXTAREA)$/;
+const ownText = (el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
+
+// Chrome serialises color-mix() as color(srgb r g b), so accept both forms.
+function toRgb(value) {
+  const srgb = String(value).match(/^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/);
+  if (srgb) return { rgb: [srgb[1], srgb[2], srgb[3]].map((n) => Math.round(+n * 255)), alpha: srgb[4] === undefined ? 1 : +srgb[4] };
+  const rgb = parseColor(value);
+  const alpha = String(value).match(/rgba\([^)]*,\s*([\d.]+)\)/);
+  return rgb ? { rgb, alpha: alpha ? +alpha[1] : 1 } : null;
+}
+
+function backdrop(el) {
+  const chain = [];
+  for (let node = el; node; node = node.parentElement) chain.push(node);
+  let color = [255, 255, 255];
+  for (const node of chain.reverse()) {
+    const layer = toRgb(getComputedStyle(node).backgroundColor);
+    if (layer && layer.alpha > 0) color = color.map((c, i) => c * (1 - layer.alpha) + layer.rgb[i] * layer.alpha);
+  }
+  return color.map(Math.round);
+}
+
+function fixLegibility(root = document.body) {
+  const visible = (el) => { const rect = el.getBoundingClientRect(); return rect.width > 1 && rect.height > 1; };
+  const jobs = [];
+  for (const el of root.querySelectorAll("*")) {
+    if (SKIP.test(el.tagName.toUpperCase()) || !ownText(el) || el.closest("svg, .bm-tooltip-content, [hidden], [data-cgm-chip]")) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden" || style.display === "none" || !visible(el)) continue;
+    // Tag chips paint with -webkit-text-fill-color, which wins over color.
+    const fill = style.webkitTextFillColor !== style.color;
+    const text = toRgb(fill ? style.webkitTextFillColor : style.color);
+    if (!text) continue;
+    jobs.push({ el, text: text.rgb, alpha: text.alpha, fill });
+  }
+  // Read everything first, write second, so one fix cannot change another's backdrop mid-pass.
+  const fixes = [];
+  for (const { el, text, alpha, fill } of jobs) {
+    const back = backdrop(el);
+    const effective = text.map((c, i) => Math.round(c * alpha + back[i] * (1 - alpha)));
+    const fixed = ensureTextContrast(effective, back);
+    if (fixed.some((value, index) => value !== effective[index])) fixes.push([el, toCss(fixed), fill]);
+  }
+  window.__cgmLegibility = `${jobs.length} checked, ${fixes.length} fixed`;
+  for (const [el, color, fill] of fixes) el.style.setProperty(fill ? "-webkit-text-fill-color" : "color", color, "important");
+}
+return { fixLegibility };
+})();
+
 // ---- src/bbm-mine.js
 const { mineIDs } = (() => {
 // The home feed marks the stories about the user's own players. Basketball
@@ -3478,6 +3544,7 @@ const { elapsedBucket, wordLabel, teamForNames, buildBylines, dressStories, tagL
 // (the full list, bodies borrowed from the comments page), and Matchup Monster
 // (one live scoreboard card per league). Nodes are moved, never cloned, so the
 // site's own postbacks keep working.
+
 
 
 
@@ -3982,6 +4049,9 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
   const ui = { empty, more };
   const draw = () => {
     paint(cards, list, ui, state, !all, mine);
+    // Past Days replaces the cards after page load. A status filter can
+    // also reveal cards that had no visible backdrop in the first pass.
+    fixLegibility(list);
     fillTweets(cards.filter((card) => !card.classList.contains("cgm-gone")));
   };
   more.addEventListener("click", () => { state.all = !state.all; draw(); });
@@ -4005,8 +4075,8 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
 
   body.prepend(head);
   body.append(list, empty, more);
-  draw();
   dressStories(list);
+  draw();
 
   if (mine) {
     const check = mineBox.querySelector("input");
@@ -4031,11 +4101,11 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
       state.word = "all";
       list.replaceChildren(...cards);
       setWords(tagStories(cards, bucket));
-      draw();
       enhanceAll(list);
       buildBylines(list);
       tagLineupTeams(list);
       dressStories(list);
+      draw();
       markMine(cards);
     },
   };
@@ -4125,7 +4195,7 @@ function buildHome() {
 
   const newsPanel = div("cgm-panel cgm-news", found.news);
   const todayPanel = div("cgm-panel cgm-today");
-  const commentsPanel = div("cgm-panel cgm-comments", found.comments);
+  const commentsPanel = div("cgm-panel cgm-comments", found.comments || div("cgm-newsempty", "No user comments to show."));
   const livePanel = div("cgm-panel cgm-live");
   const panels = { news: newsPanel, today: todayPanel, comments: commentsPanel, live: livePanel };
   let todayStarted = false;
@@ -4201,7 +4271,9 @@ function buildHome() {
   // page.
   let newsStarted = false;
   const ensureNews = () => {
-    if (newsStarted || !news) return;
+    if (!news) return;
+    // The history request can finish while another tab is visible.
+    if (newsStarted) return fixLegibility(newsPanel);
     newsStarted = true;
     const control = daysControl((cards) => news.setCards(cards));
     found.news.querySelector(".cgm-panelhead")?.append(control.days);
@@ -4277,64 +4349,6 @@ function buildNewsPage() {
   widget.querySelector(".cgm-panelhead")?.append(control.days);
 }
 return { buildNewsPage };
-})();
-
-// ---- src/bbm-legibility.js
-const { fixLegibility } = (() => {
-// The site colours some text for the opposite theme (white on a pale row, dark
-// orange on a dark header). Where text is demonstrably under 4.5:1 against its
-// real backdrop, move that one element's colour toward black or white until it
-// reads. Nothing else is touched, so correct styling is never overridden.
-
-
-const SKIP = /^(SCRIPT|STYLE|OPTION|SVG|PATH|I|INPUT|SELECT|TEXTAREA)$/;
-const ownText = (el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
-
-// Chrome serialises color-mix() as color(srgb r g b), so accept both forms.
-function toRgb(value) {
-  const srgb = String(value).match(/^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/);
-  if (srgb) return { rgb: [srgb[1], srgb[2], srgb[3]].map((n) => Math.round(+n * 255)), alpha: srgb[4] === undefined ? 1 : +srgb[4] };
-  const rgb = parseColor(value);
-  const alpha = String(value).match(/rgba\([^)]*,\s*([\d.]+)\)/);
-  return rgb ? { rgb, alpha: alpha ? +alpha[1] : 1 } : null;
-}
-
-function backdrop(el) {
-  const chain = [];
-  for (let node = el; node; node = node.parentElement) chain.push(node);
-  let color = [255, 255, 255];
-  for (const node of chain.reverse()) {
-    const layer = toRgb(getComputedStyle(node).backgroundColor);
-    if (layer && layer.alpha > 0) color = color.map((c, i) => c * (1 - layer.alpha) + layer.rgb[i] * layer.alpha);
-  }
-  return color.map(Math.round);
-}
-
-function fixLegibility() {
-  const visible = (el) => { const rect = el.getBoundingClientRect(); return rect.width > 1 && rect.height > 1; };
-  const jobs = [];
-  for (const el of document.body.querySelectorAll("*")) {
-    if (SKIP.test(el.tagName.toUpperCase()) || !ownText(el) || el.closest("svg, .bm-tooltip-content, [hidden], [data-cgm-chip]")) continue;
-    const style = getComputedStyle(el);
-    if (style.visibility === "hidden" || style.display === "none" || !visible(el)) continue;
-    // Tag chips paint with -webkit-text-fill-color, which wins over color.
-    const fill = style.webkitTextFillColor !== style.color;
-    const text = toRgb(fill ? style.webkitTextFillColor : style.color);
-    if (!text) continue;
-    jobs.push({ el, text: text.rgb, alpha: text.alpha, fill });
-  }
-  // Read everything first, write second, so one fix cannot change another's backdrop mid-pass.
-  const fixes = [];
-  for (const { el, text, alpha, fill } of jobs) {
-    const back = backdrop(el);
-    const effective = text.map((c, i) => Math.round(c * alpha + back[i] * (1 - alpha)));
-    const fixed = ensureTextContrast(effective, back);
-    if (fixed.some((value, index) => value !== effective[index])) fixes.push([el, toCss(fixed), fill]);
-  }
-  window.__cgmLegibility = `${jobs.length} checked, ${fixes.length} fixed`;
-  for (const [el, color, fill] of fixes) el.style.setProperty(fill ? "-webkit-text-fill-color" : "color", color, "important");
-}
-return { fixLegibility };
 })();
 
 // ---- src/bbm-past.js
