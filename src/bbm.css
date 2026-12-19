@@ -359,9 +359,6 @@ html.cgm-bbm {
   .cgm-feed { margin: 0 auto; max-width: 1500px; padding: 16px 12px 24px; }
   .cgm-feed .card-based { background: none; border: 0; border-radius: 0; box-shadow: none; margin: 0; max-height: none; overflow: visible; padding: 0; }
   .cgm-feed .card-content { padding: 0; }
-  .cgm-feed-days { align-items: center; display: inline-flex; gap: 8px; }
-  .cgm-days-label { color: var(--cgm-faint); font-size: 12px; }
-  .cgm-days { background: var(--cgm-surface); border: 1px solid var(--cgm-line); border-radius: 8px; color: var(--cgm-text); font-size: 12.5px; padding: 4px 8px; }
   /* ---------- One head row for every surface ----------
      The title on the left, the controls on the right, the same type and the
      same air on every panel: the news, the games, the comments, the matchups
@@ -369,10 +366,6 @@ html.cgm-bbm {
      heading, not a divider. */
   .cgm-panelhead { align-items: center; display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; margin: 0 0 14px; }
   .cgm-panelhead-left { align-items: center; display: flex; flex-wrap: wrap; gap: 10px 14px; }
-  /* The news head carries every status word as a chip. It takes the room the
-     days control leaves, so the chips wrap there and the control keeps its
-     place on the head row instead of dropping below a long chip row. */
-  .cgm-news .cgm-panelhead-left { flex: 1 1 0; min-width: 0; }
   .cgm-panelhead-title { color: var(--cgm-text); font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
   .cgm-panelhead h3 { color: var(--cgm-text); font-size: 16px; font-weight: 800; letter-spacing: -0.01em; margin: 0; a { color: inherit !important; } }
   /* The site's own filter is a full-width control; in the head row it takes
@@ -543,18 +536,39 @@ html.cgm-bbm {
     padding: 4px 11px;
     &[aria-pressed="true"] { background: var(--cgm-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.18); color: var(--cgm-text); }
   }
-  .cgm-newsbar { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 14px; label { color: var(--cgm-muted); font-size: 12px; margin: 0 0 0 4px; } }
-  .cgm-mine { align-items: center; display: inline-flex; }
-  /* The count chips reuse the site-wide chip shape; the news bar only changes
-     how one rests, so the live filter reads chosen and the others read quiet. */
-  .cgm-newsbar .cgm-chips { display: inline-flex; flex: 0 1 auto; gap: 4px; }
-  .cgm-newsbar .cgm-chip {
-    background: none;
-    color: var(--cgm-muted);
-    font-size: 12px;
+  /* News controls take the same space whether the feed has one status or 24. */
+  .cgm-news .cgm-panelhead { gap: 6px 14px; margin-bottom: 8px; }
+  .cgm-newsbar { align-items: center; display: flex; flex: 1; gap: 14px; min-width: 0; }
+  .cgm-feed-days { align-items: center; display: inline-flex; gap: 8px; }
+  .cgm-days-label { color: var(--cgm-muted); font-size: 12px; }
+  .cgm-news-status, .cgm-days {
+    /* WebKit's platform appearance fixes the tap target at 21px. */
+    appearance: none;
+    background-color: var(--cgm-surface);
+    background-image: linear-gradient(45deg, transparent 50%, var(--cgm-muted) 50%),
+                      linear-gradient(135deg, var(--cgm-muted) 50%, transparent 50%);
+    background-position: right 13px center, right 9px center;
+    background-repeat: no-repeat;
+    background-size: 4px 4px;
+    border: 1px solid var(--cgm-line);
+    border-radius: 8px;
+    color: var(--cgm-text);
+    cursor: pointer;
+    font-size: 13px;
     font-weight: 600;
-    &:hover { border-color: var(--cgm-accent); color: var(--cgm-text); }
-    &[aria-pressed="true"] { background: var(--cgm-accent-soft); border-color: var(--cgm-accent); color: var(--cgm-text); }
+    min-height: 34px;
+    min-width: 0;
+    padding: 4px 24px 4px 9px;
+    &:hover { border-color: var(--cgm-accent); }
+    &:focus-visible { outline: 2px solid var(--cgm-accent); outline-offset: 2px; }
+  }
+  .cgm-newsbar .cgm-mine {
+    align-items: center;
+    display: inline-flex;
+    flex: none;
+    &:empty { display: none; }
+    input { accent-color: var(--cgm-accent); cursor: pointer; height: 16px; margin: 0; width: 16px; }
+    label { color: var(--cgm-text); cursor: pointer; font-size: 12.5px; font-weight: 600; margin: 0; padding: 8px 0 8px 6px; }
   }
   .cgm-newsempty { color: var(--cgm-faint); font-size: 13px; padding: 14px 0; }
   .cgm-dayhead { color: var(--cgm-faint); font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; margin: 16px 0 4px; text-transform: uppercase; }
@@ -1391,7 +1405,65 @@ html.cgm-bbm {
     .tracked-league-bar { max-width: 100%; }
     .tracked-league-bar-label { flex: none; }
     .tracked-league-bar-value { min-width: 0; }
-    .col-:has(.news-card) { min-width: 0 !important; max-width: 100% !important; }
+    .col-:has(.news-card) { min-width: 0 !important; max-width: 100% !important; width: 100%; }
+
+    /* Recent News keeps the site's card markup. Give the status and source
+       their own row below the age bar, even when the section is narrow. */
+    &:has(.news-card--test) { container: cgm-recent / inline-size; }
+    .news-card--test {
+      align-items: center;
+      border-width: 1px;
+      display: grid;
+      gap: 6px 10px;
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding: 10px 12px;
+      width: 100%;
+      &:hover { transform: none; }
+      > * { grid-column: 1 / -1; min-width: 0; }
+      > .card-age-bar { height: 2px; }
+      > .news-card-test-corner-group { grid-column: 1; margin: 0; position: static; }
+      .news-card-test-status-corner {
+        vertical-align: middle;
+        white-space: normal;
+        svg[stroke="white"] { margin-right: 3px; stroke: currentColor; }
+      }
+      > .news-card-test-header { grid-column: 2; grid-row: 1; margin: 0; padding: 0; }
+      .news-card-test-source { align-items: center; display: inline-flex; justify-content: center; margin: 0; min-height: 30px; min-width: 30px; }
+      .news-card-test-main, .news-card-test-main-left, .news-card-test-pills {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+      }
+      .news-card-test-main-left > .display-player { align-items: center; min-width: 0; }
+      .display-player-name { font-size: 16px !important; font-weight: 700; line-height: 1.3; }
+      .news-card-test-game { margin: 0; }
+      .news-card-test-body-row { margin: 0; }
+      .news-card-test-body { min-width: 0; }
+      > .game-bar {
+        display: grid;
+        gap: 3px;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        margin: 2px 0;
+        .game-bar-cell { min-width: 0; width: 100%; }
+        .game-bar-cell--empty .game-bar-dow { color: var(--cgm-muted); }
+      }
+      > .news-card-bottom-row { margin-top: 0; padding-top: 6px; }
+    }
+    @container cgm-recent (max-width: 540px) {
+      .news-card--test .news-card-test-main-left { display: contents; }
+      .news-card-test-main-left > .display-player { flex-basis: 100%; }
+      .news-card-test-pills { margin-left: auto; }
+    }
+    @container cgm-recent (min-width: 760px) {
+      .news-card--test {
+        column-gap: 24px;
+        grid-template-columns: minmax(0, 1fr) 46%;
+        > .news-card-test-main, > .news-card-test-body-row { grid-column: 1; }
+        > .game-bar { grid-column: 2; grid-row: 2 / span 2; }
+      }
+    }
   }
   @media (max-width: 680px) {
     &.cgm-page-playerinfo .cgm-section-panel {
@@ -1935,14 +2007,22 @@ html.cgm-bbm {
     .cgm-match-team { align-items: flex-start; flex-direction: column; gap: 2px; }
     .cgm-match-team:last-child { align-items: flex-end; text-align: right; }
     .cgm-match-count { order: 1; }
-    /* Put the day picker beside the title, leaving the full row for the
-       status filters instead of squeezing them into a tall narrow column. */
-    .cgm-news .cgm-panelhead:has(.cgm-newsbar) {
+    .cgm-home .cgm-news > .col- { padding-inline: 0 !important; }
+    .cgm-news .cgm-panelhead {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      .cgm-panelhead-left { display: contents; }
-      .cgm-newsbar { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
-      .cgm-feed-days { grid-column: 2; grid-row: 1; }
+      gap: 6px 10px;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      .cgm-newsbar { display: contents; }
+      .cgm-mine { grid-column: 2; grid-row: 1; }
+      .cgm-feed-days { grid-column: 3; grid-row: 1; }
+      /* Leave space for the count even on "Questionable To Return". */
+      .cgm-news-status { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+      .cgm-news-status, .cgm-days { min-height: 38px; }
+      @media (max-width: 374px) {
+        column-gap: 6px;
+        h3 { font-size: 14px; }
+        .cgm-days-label { display: none; }
+      }
     }
     .cgm-today-stamp { margin-left: 0; }
     .cgm-today-meta { margin-left: 0; }

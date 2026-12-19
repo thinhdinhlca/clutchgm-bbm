@@ -3,8 +3,8 @@
  "entry": "src/bbm-page.js",
  "bundle": {
   "path": "src/bbm-page.js",
-  "sha256": "a5185a9dd13137a932adc910fac7822aba15357043309549ab5546e78f27fe48",
-  "bytes": 210315,
+  "sha256": "4cbf098d8defcf53742d9dbeb62ed2066e8fd93f7f851b49e9588a81d15cbd58",
+  "bytes": 210256,
   "modules": [
    {
     "path": "src/bbm-appbar.js",
@@ -52,7 +52,7 @@
    },
    {
     "path": "src/bbm-updates.js",
-    "sha256": "44cc10b14e8d9067bf244d9113ef0fe9b27260bc2c50b333b29909c6fa244c27"
+    "sha256": "361baf24ace6a92ee3849c86140beca74a7ed7e50a5f87ee4b95427c7e787dcf"
    },
    {
     "path": "src/bbm-days.js",
@@ -92,11 +92,11 @@
    },
    {
     "path": "src/bbm-home.js",
-    "sha256": "54ef367d8c685a10aa32eabf8bcece16968b50cd7229f697df2598aded2765ed"
+    "sha256": "0a5cfc274fc1e3ec0c06a808a25064c30b291d9aa0a315244c7925c12824fd90"
    },
    {
     "path": "src/bbm-news.js",
-    "sha256": "7a0381a3f3a9585463cc1fda3b463a02732c4f9ddebc938eb9f9aee788f87f97"
+    "sha256": "8580df68a55688fe79b06413ae6c8821f48960d25c10c4bf4921d9016e0e234c"
    },
    {
     "path": "src/bbm-past.js",
@@ -104,7 +104,7 @@
    },
    {
     "path": "src/bbm-player.js",
-    "sha256": "3f621a4105dc9ce88d74bd09f5c5dc69e625d86a93d79b12da06cf7ed674c41b"
+    "sha256": "4fbf7c999f94a62d9d4d30b33f43234816208928813d1275b4aaffc363dac181"
    },
    {
     "path": "src/bbm-tiers.js",
@@ -119,8 +119,8 @@
  "copied": [
   {
    "path": "src/bbm.css",
-   "sha256": "8e8837aca19677b02eeb141062cb01a8cd00a18669b5b96df493164e9a7dfec7",
-   "bytes": 102742
+   "sha256": "01ab825023e0e2d0cf869193459b5615f5a89950e4ba9455fa5ec88eea7181eb",
+   "bytes": 105658
   },
   {
    "path": "src/assets/nba/atl.png",

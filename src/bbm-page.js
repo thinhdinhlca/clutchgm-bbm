@@ -1341,8 +1341,9 @@ function daysIn(html) {
 
 // The history the site's "Past Days" control asks for. The control is a
 // postback, so the page is posted with the number of days it should carry.
-async function loadUpdates(days) {
+async function loadUpdates(days, current = () => true) {
   const first = await (await fetch(pageURL(UPDATES_URL), { credentials: "same-origin" })).text();
+  if (!current()) return null;
   const ask = (fields) => postFields(pageURL(UPDATES_URL), fields, {
     DAYSDD: String(days),
     __EVENTTARGET: "DAYSDD",
@@ -1351,7 +1352,8 @@ async function loadUpdates(days) {
   let posted = await ask(hiddenFields(first));
   // A post the site ignored would answer with the days it already had, so the
   // question is asked again with the viewstate that answer carries.
-  if (daysIn(posted) !== days) posted = await ask(hiddenFields(posted));
+  if (current() && daysIn(posted) !== days) posted = await ask(hiddenFields(posted));
+  if (!current()) return null;
   return { cards: cardNodes(posted), days: daysIn(posted) };
 }
 
@@ -1361,34 +1363,39 @@ async function loadUpdates(days) {
 function daysControl(onDays) {
   const days = div("cgm-feed-days");
   const select = Object.assign(document.createElement("select"), { className: "cgm-days" });
+  select.setAttribute("aria-label", "Past days");
   for (const day of DAYS) {
     const option = Object.assign(document.createElement("option"), { value: String(day), textContent: day === 1 ? "Today" : `${day} days` });
     if (day === DEFAULT_DAYS) option.selected = true;
     select.append(option);
   }
   days.append(Object.assign(document.createElement("span"), { className: "cgm-days-label", textContent: "Past" }), select);
-  select.addEventListener("change", async () => {
-    select.disabled = true;
+  // The initial week can still be in flight when the reader chooses Today.
+  // A stale response must not retry a postback or replace the newer cards.
+  let revision = 0;
+  let displayed = "1"; // The page starts with today's cards.
+  const refresh = async () => {
+    const request = ++revision;
+    const current = () => request === revision;
     try {
-      const history = await loadUpdates(Number(select.value));
-      // The control shows the days the site actually answered with, so it
-      // never claims a history the page does not carry.
-      if (history.days) select.value = String(history.days);
+      const history = await loadUpdates(Number(select.value), current);
+      if (!history || !current()) return;
       onDays(history.cards);
+      displayed = String(history.days || select.value);
+      select.value = displayed;
     } catch (error) {
+      if (!current()) return;
+      select.value = displayed;
       console.error("ClutchGM could not read the news history", error);
+    } finally {
+      if (current()) select.disabled = false;
     }
-    select.disabled = false;
+  };
+  select.addEventListener("change", () => {
+    select.disabled = true;
+    refresh();
   });
-  loadUpdates(DEFAULT_DAYS).then(
-    (history) => {
-      if (history.days) select.value = String(history.days);
-      onDays(history.cards);
-    },
-    (error) => {
-      console.error("ClutchGM could not read the news history", error);
-    },
-  );
+  refresh();
   return { days, select };
 }
 return { DEFAULT_DAYS, dayBucket, cardNodes, daysIn, loadUpdates, daysControl };
@@ -3598,8 +3605,7 @@ function elapsedBucket(since) {
   return "Earlier";
 }
 
-// The site's status words arrive in capitals; a chip reads better in sentence
-// case.
+// The site sends status labels in capitals.
 function wordLabel(word) {
   return String(word || "").toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }
@@ -3948,23 +3954,6 @@ async function fillTweets(cards) {
   await Promise.allSettled(jobs.map(one));
 }
 
-// The filter row: one chip per status word with its count, plus All.
-function storyChips(cards, words, onPick) {
-  const chips = div("cgm-chips");
-  const chip = (key, label) => {
-    const button = Object.assign(document.createElement("button"), { type: "button", className: "cgm-chip", textContent: label });
-    button.setAttribute("aria-pressed", String(key === "all"));
-    button.addEventListener("click", () => {
-      onPick(key);
-      for (const other of chips.children) other.setAttribute("aria-pressed", String(other === button));
-    });
-    return button;
-  };
-  chips.append(chip("all", `All ${cards.length}`));
-  for (const [word, count] of words) chips.append(chip(word, `${wordLabel(word) || "No status"} ${count}`));
-  return chips;
-}
-
 // What the active filter shows: the newest few, uniform, until "Show all".
 function storyParts(shown, all) {
   const listed = all ? shown : shown.slice(0, NEWS_VISIBLE);
@@ -4006,18 +3995,15 @@ function paint(cards, list, ui, state, fold = true, mine = false) {
 }
 
 // Stories about the user's own players take a mark once the id set arrives.
-function markMine(cards) {
+function markMine(cards, ids) {
+  if (!ids.size) return;
   const badge = Object.assign(document.createElement("span"), { className: "cgm-mine-mark", textContent: "Your player" });
   badge.title = "This story is about a player on your team or watch list";
-  mineIDs().then((ids) => {
-    if (!ids.size) return;
-    for (const card of cards) {
-      const id = /[?&]i=(\d+)/.exec(card.querySelector(".display-player-name")?.getAttribute("href") || "")?.[1];
-      if (!id || !ids.has(id)) continue;
-      card.classList.add("cgm-mine");
-      card.querySelector(".news-card-test-header")?.append(badge.cloneNode(true));
-    }
-  });
+  for (const card of cards) {
+    if (!ids.has(playerID(card))) continue;
+    card.classList.add("cgm-mine");
+    card.querySelector(".news-card-test-header")?.append(badge.cloneNode(true));
+  }
 }
 
 // The feed. `all` keeps every story on the page instead of folding them
@@ -4027,20 +4013,19 @@ function markMine(cards) {
 function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } = {}) {
   let cards = storyCards(body);
   if (!cards.length) return null;
-  let words = tagStories(cards, bucket);
+  const words = tagStories(cards, bucket);
 
-  // The site's own heading — the link to the full feed — stays, and moves in
-  // beside the status chips.
+  // Keep the site's link to the full feed beside its filters.
   const head = div("cgm-panelhead");
-  const left = div("cgm-panelhead-left");
   const heading = body.querySelector("h3");
   if (heading) {
     const wrapper = heading.parentElement;
-    left.append(heading);
+    head.append(heading);
     if (wrapper && wrapper !== body && !wrapper.children.length) wrapper.remove();
   }
 
-  const state = { word: "all", all: false, mine: false, mineIds: new Set() };
+  const check = body.querySelector("#MYONLY");
+  const state = { word: "all", all: false, mine: Boolean(mine && check?.checked), mineIds: new Set() };
   const list = div("cgm-stories");
   list.append(...cards);
   const empty = Object.assign(document.createElement("p"), { className: "cgm-newsempty", textContent: "No stories" });
@@ -4056,16 +4041,27 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
   };
   more.addEventListener("click", () => { state.all = !state.all; draw(); });
 
-  const bar = div("cgm-newsbar");
-  const mineBox = Object.assign(document.createElement("span"), { className: "cgm-mine" });
-  mineBox.append(...[body.querySelector("#MYONLY"), body.querySelector('label[for="MYONLY"]')].filter(Boolean));
-  const setWords = (next) => {
-    words = next;
-    bar.replaceChildren(storyChips(cards, words, (key) => { state.word = key; state.all = false; draw(); }), mineBox);
+  // A week can carry dozens of statuses. Keep one native picker and update
+  // its counts in place when the history arrives.
+  const status = Object.assign(document.createElement("select"), { className: "cgm-news-status" });
+  status.setAttribute("aria-label", "Player status");
+  status.addEventListener("change", () => {
+    state.word = status.value;
+    state.all = false;
+    draw();
+  });
+  const setWords = (counts) => {
+    status.replaceChildren(new Option(`All statuses (${cards.length})`, "all"));
+    for (const [word, count] of counts) {
+      status.add(new Option(`${wordLabel(word) || "No status"} (${count})`, word));
+    }
+    if (!counts.has(state.word)) state.word = "all";
+    status.value = state.word;
   };
   setWords(words);
-  left.append(bar);
-  head.append(left);
+  const mineBox = Object.assign(document.createElement("span"), { className: "cgm-mine" });
+  mineBox.append(...[check, body.querySelector('label[for="MYONLY"]')].filter(Boolean));
+  head.append(div("cgm-newsbar", status, mineBox));
   dropStraySpace(body);
 
   // Whatever the heading and the cards left behind would only be an empty box.
@@ -4078,18 +4074,19 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
   dressStories(list);
   draw();
 
-  if (mine) {
-    const check = mineBox.querySelector("input");
-    if (check) {
-      // The site's control posts the page back, which would bring the site's
-      // own news in place of this feed, so it filters here instead.
-      check.removeAttribute("onclick");
-      check.addEventListener("change", () => { state.mine = check.checked; draw(); });
-      mineIDs().then((ids) => { state.mineIds = ids; draw(); });
-    }
+  if (mine && check) {
+    // The site's postback would replace this feed with its own news.
+    check.removeAttribute("onclick");
+    check.addEventListener("change", () => { state.mine = check.checked; draw(); });
   }
 
-  markMine(cards);
+  // History can replace the cards while the roster is loading. Apply the
+  // same roster to the badges and the filter on whichever cards are current.
+  mineIDs().then((ids) => {
+    state.mineIds = ids;
+    markMine(cards, ids);
+    if (state.mine) draw();
+  });
 
   // A page that carries more history swaps the cards and keeps the feed. The
   // cards arrive after the page's own images and bylines have run, so they are
@@ -4098,15 +4095,14 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
     setCards(next) {
       for (const card of cards) card.remove();
       cards = next;
-      state.word = "all";
       list.replaceChildren(...cards);
       setWords(tagStories(cards, bucket));
       enhanceAll(list);
       buildBylines(list);
       tagLineupTeams(list);
       dressStories(list);
+      markMine(cards, state.mineIds);
       draw();
-      markMine(cards);
     },
   };
 }
@@ -4337,14 +4333,13 @@ function buildNewsPage() {
     feed.append(widget);
   }
 
-  // The days the reader asks for, beside the status chips.
+  // The day range sits beside the status picker.
   // The site's own cards are today's news only, so the history replaces them
   // once it arrives. The feed is built first, on the page's own cards, so the
   // history can be swapped into it.
   const controller = buildNews(widget, { all: true, bucket: dayBucket, mine: true });
   if (!controller) return;
 
-  // The days control sits beside the chips, in the head row's right group.
   const control = daysControl((cards) => controller.setCards(cards));
   widget.querySelector(".cgm-panelhead")?.append(control.days);
 }
@@ -4434,6 +4429,7 @@ const { buildPlayer } = (() => {
 // table on the right. The page actions and view toggles move into one toolbox
 // section, the schedule strip becomes day cards, and the stat toggles become
 // grouped chips. Nodes move, never clones, so postbacks keep working.
+
 
 
 
@@ -4647,6 +4643,8 @@ function watchSections(segments) {
       pill.classList.toggle("cgm-on", panel.classList.contains("show"));
     }
     if (!changing && selected?.classList.contains("show")) {
+      // The initial contrast pass skips the hidden news and schedule.
+      if (selected.querySelector(".news-card")) fixLegibility(selected);
       selected.scrollIntoView({ block: "start", inline: "nearest" });
       selected = null;
     }
