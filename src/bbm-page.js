@@ -49,21 +49,27 @@ function phoneMenu(bar, row, panel) {
     row.querySelector('button[name="pageTitleRowDarkToggle"]')?.closest(".bm-tooltip-wrap"),
   ].filter(Boolean));
 
-  // Bootstrap owns the transition and aria-expanded. A dismissal can arrive
-  // between the first click and the end of the opening transition.
-  let closing = false;
-  const dismiss = () => {
-    if (panel.classList.contains("collapsing")) {
-      closing = true;
-    } else if (panel.classList.contains("show")) {
-      button.click();
-    }
+  // Bootstrap ignores another toggle while its height is changing. Remember
+  // the final request, including an outside click or a rotation, and hand
+  // just that change back to Bootstrap once it can accept it.
+  let pending;
+  button.addEventListener("click", event => {
+    if (!panel.classList.contains("collapsing")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    pending = !(pending ?? (button.getAttribute("aria-expanded") === "true"));
+  });
+  const reconcile = () => {
+    if (pending === undefined || panel.classList.contains("collapsing")) return;
+    const change = pending !== panel.classList.contains("show");
+    pending = undefined;
+    if (change) button.click();
   };
-  new MutationObserver(() => {
-    if (!closing || panel.classList.contains("collapsing")) return;
-    closing = false;
-    dismiss();
-  }).observe(panel, { attributes: true, attributeFilter: ["class"] });
+  const dismiss = () => {
+    pending = false;
+    reconcile();
+  };
+  new MutationObserver(reconcile).observe(panel, { attributes: true, attributeFilter: ["class"] });
 
   const place = () => {
     if (!phone.matches) dismiss();
@@ -73,7 +79,7 @@ function phoneMenu(bar, row, panel) {
   phone.addEventListener("change", place);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || !phone.matches ||
-        button.getAttribute("aria-expanded") !== "true" || panel.querySelector(".dropdown-menu.show")) return;
+        (!pending && button.getAttribute("aria-expanded") !== "true") || panel.querySelector(".dropdown-menu.show")) return;
     event.preventDefault();
     dismiss();
     button.focus({ preventScroll: true });
@@ -465,9 +471,9 @@ const textColorOf = (el) => {
   return parseColor(getComputedStyle(source).color);
 };
 
-function fixChips() {
+function fixChips(root = document) {
   const targets = ".badge, .tier-badge, .progress-bar, .cgm-board [style*='background-color'], .daily-status-updates [style*='background-color'], [style*='background-color']";
-  for (const chip of document.querySelectorAll(targets)) {
+  for (const chip of root.querySelectorAll(targets)) {
     if (chip.matches(".cgm-heat, .schedule-grid-cell-colored") || chip.closest(".cgm-appbar .bm-custom-select, .cgm-appbar .player-search")) continue;
     // Work from the colours first seen, so repeated passes agree with each other.
     if (!chip.dataset.cgmBg0) {
@@ -491,8 +497,8 @@ function fixChips() {
   }
 }
 
-function buildBoards() {
-  for (const table of document.querySelectorAll(TABLES)) {
+function buildBoards(root = document) {
+  for (const table of root.querySelectorAll(TABLES)) {
     if (table.closest(".cgm-board, .cgm-home")) continue;
     wrap(table);
     foldRepeatedHeaders(table);
@@ -501,9 +507,9 @@ function buildBoards() {
 }
 
 // Colour work reads the live theme, so it waits for the site's stylesheets.
-function paintBoards() {
-  applyHeat();
-  fixChips();
+function paintBoards(root = document) {
+  applyHeat(root);
+  fixChips(root);
 }
 return { applyHeat, fixChips, buildBoards, paintBoards };
 })();
@@ -525,11 +531,18 @@ function createPanel(id, title, { dismiss = "Done", body = document.createElemen
   element.append(head, body);
 
   let origin;
+  let scrolled = false;
+  body.addEventListener("scroll", () => { scrolled = true; });
   function open(from) {
     if (element.open) return;
     origin = from;
     element.showModal();
-    body.scrollTop = 0;
+    // A scroll write forces layout. Reset a used panel on its next open,
+    // away from Apply, which can change thousands of table cells.
+    if (scrolled) {
+      body.scrollTop = 0;
+      scrolled = false;
+    }
     done.focus({ preventScroll: true });
   }
   function close() {
@@ -1102,14 +1115,22 @@ function shownColumns(columns, { view, custom }) {
 
 // A site response can omit some of the reader's columns. Keep the saved
 // list separate so a change to spacing alone cannot discard missing stats.
+function readSetting(key) {
+  try { return JSON.parse(localStorage.getItem(key)); }
+  catch { return null; }
+}
+
 function preferences(key) {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(key)); }
-  catch { return {}; } // No valid preferences. Start with the original table.
+  // Existing installs have a single record. Prefer the individual fields
+  // once edited so a stale snapshot can't undo a different tab's choice.
+  const saved = readSetting(key);
+  const view = readSetting(key + ":view") ?? saved?.view;
+  const density = readSetting(key + ":density") ?? saved?.density;
+  const custom = readSetting(key + ":custom") ?? saved?.custom;
   return {
-    view: Object.hasOwn(MODES, saved?.view) ? saved.view : "all",
-    density: saved?.density === "comfortable" ? "comfortable" : "compact",
-    custom: Array.isArray(saved?.custom) ? saved.custom.filter(k => typeof k === "string") : [],
+    view: typeof view === "string" && Object.hasOwn(MODES, view) ? view : "all",
+    density: density === "comfortable" ? "comfortable" : "compact",
+    custom: Array.isArray(custom) ? custom.filter(k => typeof k === "string") : [],
   };
 }
 
@@ -1153,7 +1174,7 @@ function playerTable(table) {
     players.push({ row, cell, link, name: link.textContent.trim() });
   }
   if (!players.length) return;
-  return { board: table.parentElement, columns, rows, players };
+  return { board: table.parentElement, columns, players };
 }
 
 const STAT_NAMES = {
@@ -1243,16 +1264,20 @@ function columnEditor(columns, trigger, getView, change) {
     panel.body.append(block);
   }
   panel.body.addEventListener("change", update);
-  const current = () => shownColumns(columns, getView()).filter(c => c.group !== "player").map(c => c.key);
+  let initial;
+  let initialColumns;
   trigger.addEventListener("click", () => {
-    setDensity(getView().density);
-    select(current());
+    initial = getView();
+    initialColumns = shownColumns(columns, initial).filter(c => c.group !== "player").map(c => c.key);
+    setDensity(initial.density);
+    select(initialColumns);
     panel.open(trigger);
   });
   apply.addEventListener("click", () => {
     const next = checked();
-    const state = { density: sizes.find(b => b.getAttribute("aria-pressed") === "true").value };
-    if (next.join("\n") !== current().join("\n")) {
+    const density = sizes.find(b => b.getAttribute("aria-pressed") === "true").value;
+    const state = density === initial.density ? {} : { density };
+    if (next.join("\n") !== initialColumns.join("\n")) {
       state.view = next.length === options.length ? "all" : "custom";
       if (state.view === "custom") state.custom = next;
     }
@@ -1290,8 +1315,8 @@ function showDetails(player, columns, span, dismiss) {
   return row;
 }
 
-function comparison(columns, clear) {
-  const panel = createPanel("cgm-compare-panel", "Compare players");
+function comparison(columns, clear, onClose) {
+  const panel = createPanel("cgm-compare-panel", "Compare players", { onClose });
   const reset = button("cgm-text-action", "Clear selection");
   reset.addEventListener("click", () => {
     panel.close();
@@ -1333,7 +1358,10 @@ function playerActions(tables, tools, visibleCount) {
   const panel = comparison(columns, () => {
     pair = [];
     refresh();
-  });
+  }, finishPicking);
+  function finishPicking() {
+    if (wasPicking && !picking) refresh();
+  }
   function collapse(focus = false) {
     if (!expanded) return;
     const { player, row } = expanded;
@@ -1344,14 +1372,17 @@ function playerActions(tables, tools, visibleCount) {
     expanded = null;
   }
 
+  let wasPicking;
+  let previous = [];
   function refresh() {
     label.textContent = picking ? "Cancel" : pair.length === 2 ? "Compare 2" : "Compare";
     compare.title = picking ? "Cancel comparison" : pair.length === 2 ? "Show comparison" : "Compare players";
     compare.setAttribute("aria-label", compare.title);
     compare.setAttribute("aria-pressed", String(picking));
     help.textContent = !picking ? "" : pair.length ? "Compare " + pair[0].name + " with another player" : "Select two players";
-    for (const p of players) {
-      p.toggle.setAttribute("aria-label", (picking ? "Select " : "Stats for ") + p.name);
+    const changedMode = wasPicking !== picking;
+    for (const p of changedMode ? players : new Set([...previous, ...pair])) {
+      if (changedMode) p.toggle.setAttribute("aria-label", (picking ? "Select " : "Stats for ") + p.name);
       if (picking) {
         p.toggle.removeAttribute("aria-expanded");
         p.toggle.setAttribute("aria-pressed", String(pair.includes(p)));
@@ -1359,8 +1390,10 @@ function playerActions(tables, tools, visibleCount) {
         p.toggle.removeAttribute("aria-pressed");
         p.toggle.setAttribute("aria-expanded", String(expanded?.player === p));
       }
-      p.row.classList.toggle("cgm-selected", pair.includes(p));
+      if (previous.includes(p) !== pair.includes(p)) p.row.classList.toggle("cgm-selected", pair.includes(p));
     }
+    wasPicking = picking;
+    previous = [...pair];
   }
   if (players.length > 1) tools.append(compare, help);
   compare.addEventListener("click", () => {
@@ -1388,8 +1421,13 @@ function playerActions(tables, tools, visibleCount) {
           return;
         }
         picking = pair.length < 2;
-        refresh();
-        if (!picking) panel(pair, toggle);
+        if (picking) refresh();
+        else {
+          // Paint the comparison first. The table is inert underneath it.
+          // Closing early finishes the row controls before focus returns.
+          panel(pair, toggle);
+          requestAnimationFrame(() => requestAnimationFrame(finishPicking));
+        }
         return;
       }
       const wasOpen = expanded?.player === player;
@@ -1428,7 +1466,12 @@ function playerActions(tables, tools, visibleCount) {
 function viewToolbar(tables, page) {
   const columns = tables[0].columns;
   const storage = "cgmBbmView:" + page;
-  const saved = preferences(storage);
+  let saved = preferences(storage);
+  let unsaved = {};
+  // All matched boards have the same column order. Hide numeric positions
+  // with one rule instead of editing every cell in a large ranking table.
+  const rule = make("style");
+  document.head.append(rule);
   const getView = () => readView(columns, saved);
   let visible = new Set(columns.map(c => c.index));
   const tools = make("div", "cgm-view-tools");
@@ -1444,41 +1487,92 @@ function viewToolbar(tables, page) {
   notice.setAttribute("role", "status");
   tools.append(notice);
   addTableTools(tools, tables[0].board);
-  columnEditor(columns, settings, getView, render);
-  preset.addEventListener("change", () => render({ view: preset.value }));
+  columnEditor(columns, settings, getView, save);
+  preset.addEventListener("change", () => save({ view: preset.value }));
 
-  function render(changes) {
-    if (changes) Object.assign(saved, changes);
+  async function save(changes) {
+    // Paint the choice as the editor closes, even if another tab is saving.
+    Object.assign(unsaved, changes);
+    Object.assign(saved, changes);
+    render();
+
+    // WebKit can grant the next lock before that tab sees this write.
+    // Save only edited fields, then update the record used by older tabs.
+    const commit = () => {
+      if (!Object.keys(unsaved).length) return;
+      const merged = { ...preferences(storage), ...unsaved };
+      for (const [field, setting] of Object.entries(unsaved)) {
+        localStorage.setItem(storage + ":" + field, JSON.stringify(setting));
+      }
+      const value = JSON.stringify(merged);
+      localStorage.setItem(storage, value);
+      unsaved = {};
+      const changed = value !== JSON.stringify(saved);
+      saved = merged;
+      return changed;
+    };
+    let changed;
+    try {
+      changed = navigator.locks ? await navigator.locks.request(storage, commit) : commit();
+      notice.textContent = "";
+    } catch {
+      notice.textContent = "Storage is unavailable. These settings last until you reload.";
+    }
+    if (changed) render();
+  }
+
+  function render() {
     const state = getView();
     const next = new Set(shownColumns(columns, state).map(c => c.index));
-    const diff = columns.filter(c => next.has(c.index) !== visible.has(c.index));
-    for (const { board, rows } of tables) {
+    const changed = next.size !== visible.size || [...next].some(i => !visible.has(i));
+    if (changed) {
+      // Reset against the current layout so changing the rule only lays
+      // out the new column widths once, as the dialog closes.
+      for (const { board } of tables) board.scrollLeft = 0;
+      const few = next.size < columns.length / 2;
+      const positions = columns.filter(c => next.has(c.index) === few).map(c => ":nth-child(" + (c.index + 1) + ")");
+      const selector = (few ? ":not(" : ":is(") + positions.join(",") + ")";
+      rule.textContent = positions.length
+        ? "html.cgm-bbm .cgm-view-board > table > * > tr:not(.cgm-detail-row) > " + selector + " { display: none !important }"
+        : "";
+    }
+    for (const { board } of tables) {
       board.classList.add("cgm-view-board");
       board.classList.toggle("cgm-comfortable", state.density === "comfortable");
-      if (!diff.length) continue;
-      for (const row of rows) {
-        for (const { index } of diff) row.cells[index].classList.toggle("cgm-column-off", !next.has(index));
-      }
-      board.scrollLeft = 0;
     }
     visible = next;
     updateDetails();
     for (const [key, title] of Object.entries(MODES)) {
-      if (available(columns, key, state.custom) && !preset.querySelector('option[value="' + key + '"]')) {
-        preset.add(new Option(title, key));
-      }
+      const option = preset.querySelector('option[value="' + key + '"]');
+      if (!available(columns, key, state.custom)) option?.remove();
+      else if (!option) preset.add(new Option(title, key));
     }
     preset.hidden = preset.options.length < 2;
     preset.value = state.view;
-    if (changes) {
-      try {
-        localStorage.setItem(storage, JSON.stringify(saved));
-        notice.textContent = "";
-      } catch {
-        notice.textContent = "Storage is unavailable. These settings last until you reload.";
-      }
-    }
   }
+  // A toolbar may outlive another tab's save. Leave an open editor's draft
+  // alone and merge only the fields edited since it opened.
+  function sync(fieldChanged = false) {
+    const stored = preferences(storage);
+    if (fieldChanged) {
+      // Reconcile the old record after simultaneous saves. Never write
+      // back in response to a change to that record itself.
+      try {
+        const value = JSON.stringify(stored);
+        const previous = localStorage.getItem(storage);
+        if (previous && previous !== value) localStorage.setItem(storage, value);
+      } catch { /* The edited fields are already durable. */ }
+    }
+    const next = { ...stored, ...unsaved };
+    if (JSON.stringify(next) === JSON.stringify(saved)) return;
+    saved = next;
+    render();
+  }
+  window.addEventListener("storage", event => {
+    if (event.key === storage || event.key === null) sync();
+    else if (event.key.startsWith(storage + ":")) sync(true);
+  });
+  window.addEventListener("pageshow", event => { if (event.persisted) sync(); });
   render();
 }
 
@@ -1882,11 +1976,19 @@ return { buildDepth };
 })();
 
 // ---- src/bbm-postback.js
-const { hiddenFields, formFields, pageURL, postFields } = (() => {
+const { withLeague, hiddenFields, formFields, pageURL, readPage, postFields } = (() => {
 // The site's forms are ASP.NET: a page carries hidden fields (the viewstate and
-// the event targets) and a button posts them back with one extra field. Two
-// features read another page of the site this way — the live match board and
-// the NBA Today board — so the plumbing lives here once.
+// the event targets) and a button posts them back with one extra field.
+
+// A league picker changes the session for the whole site. Keep reads,
+// temporary switches, restoration and explicit opens in the same queue.
+let queue = Promise.resolve();
+function withLeague(work) {
+  if (globalThis.navigator?.locks) return navigator.locks.request("cgmBbmLeague", work);
+  const next = queue.then(work);
+  queue = next.catch(() => {});
+  return next;
+}
 
 function hiddenFields(html) {
   return Object.fromEntries(
@@ -1930,10 +2032,20 @@ function pageURL(path) {
   return new URL(path, `${location.origin}/`).href;
 }
 
+// A hung read must not keep the league queue or a vote locked indefinitely.
+async function readPage(url) {
+  const response = await fetch(url, {
+    credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout?.(20000),
+  });
+  if (!response.ok) throw new Error(`The page answered ${response.status}`);
+  return response.text();
+}
+
 async function postFields(url, fields, extra = {}) {
   const body = new URLSearchParams({ ...fields, ...extra });
   const response = await fetch(url, {
     method: "POST",
+    signal: AbortSignal.timeout?.(20000),
     credentials: "same-origin",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: String(body),
@@ -1941,11 +2053,11 @@ async function postFields(url, fields, extra = {}) {
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   return response.text();
 }
-return { hiddenFields, formFields, pageURL, postFields };
+return { withLeague, hiddenFields, formFields, pageURL, readPage, postFields };
 })();
 
 // ---- src/bbm-polls.js
-const { parsePolls, loadPolls, votePoll, pollsSection, buildPollsPage } = (() => {
+const { parsePolls, pollsSection, buildPollsPage } = (() => {
 // The site's community polls, shown with the comments on the home page's User
 // Comments tab.
 //
@@ -2030,11 +2142,7 @@ function parsePolls(html) {
 // The polls page, read from the site. The parsed polls are cached for ten
 // minutes; a vote reads the page again, because a postback needs the fields
 // that page was answered with.
-async function pollsPage() {
-  const response = await fetch(pageURL(POLLS_URL), { credentials: "same-origin" });
-  if (!response.ok) throw new Error(`the polls page answered ${response.status}`);
-  return response.text();
-}
+const pollsPage = () => readPage(pageURL(POLLS_URL));
 
 function cachePolls(polls) {
   try { sessionStorage.setItem(POLLS_KEY, JSON.stringify({ at: Date.now(), polls })); } catch { /* storage blocked */ }
@@ -2044,18 +2152,34 @@ function cachePolls(polls) {
 async function loadPolls() {
   try {
     const cached = JSON.parse(sessionStorage.getItem(POLLS_KEY));
-    if (cached && Date.now() - cached.at < POLLS_TTL) return cached.polls;
+    if (cached?.polls?.polls?.length && Date.now() - cached.at < POLLS_TTL) return cached.polls;
   } catch { /* storage blocked */ }
-  return cachePolls(parsePolls(await pollsPage()));
+  const html = await pollsPage();
+  const result = parsePolls(html);
+  if (!result.polls.length && !/q-up-heading[^>]*>[^<]*\(0\)/i.test(html)) throw new Error("Missing polls");
+  return cachePolls(result);
 }
 
-// The vote: a postback to the polls page with the poll page's own form, the
-// way a browser posts it. The answer carries the poll the reader has voted
-// on, with that option marked as theirs.
-async function votePoll(field, value = "Choose") {
+// A postback returns every poll. Only the poll we submitted can confirm this
+// action. Other polls on that page may already be out of date.
+async function votePoll(field, clear) {
+  const vote = clear ? field.slice(5) + "_" : field;
+  const find = (html) => parsePolls(html).polls.find((poll) => poll.options.some((option) =>
+    clear ? option.vote.startsWith(vote) : option.vote === vote));
+  const confirmed = (poll) => poll && (clear
+    ? !poll.clearVote && !poll.options.some((option) => option.mine)
+    : poll.options.some((option) => option.vote === vote && option.mine));
   const page = await pollsPage();
-  const posted = await postFields(pageURL(POLLS_URL), formFields(page), { [field]: value });
-  return cachePolls(parsePolls(posted));
+  const current = find(page);
+  // A lost response can follow a successful submit. Retry the read first.
+  if (confirmed(current)) return current;
+  if (!current || (clear ? current.clearVote !== field : current.options.some((option) => option.mine))) {
+    throw new Error("This poll has changed");
+  }
+  const posted = await postFields(pageURL(POLLS_URL), formFields(page), { [field]: clear ? "Clear Vote" : "Choose" });
+  const result = find(posted);
+  if (!confirmed(result)) throw new Error("Unconfirmed vote");
+  return result;
 }
 
 const div = (className, ...nodes) => {
@@ -2069,8 +2193,29 @@ const span = (className, text) => Object.assign(document.createElement("span"), 
 
 // One poll: the badge, the author, the age and the vote count on one row, the
 // question under it, and the options under that.
-function pollCard(poll, onVote, onClear) {
+function pollCard(poll, replace) {
   const card = div("cgm-poll");
+  const status = span("cgm-action-status", "");
+  status.setAttribute("role", "alert");
+  const submit = async (field, clear = false) => {
+    if (card.hasAttribute("aria-busy")) return;
+    card.setAttribute("aria-busy", "true");
+    const buttons = [...card.querySelectorAll("button:enabled")];
+    for (const button of buttons) button.disabled = true;
+    status.textContent = clear ? "Clearing vote…" : "Saving vote…";
+    try {
+      const result = await votePoll(field, clear);
+      replace(card, result);
+    } catch {
+      const retry = Object.assign(document.createElement("button"), { type: "button", className: "cgm-show-all", textContent: "Retry" });
+      retry.addEventListener("click", () => submit(field, clear));
+      status.replaceChildren("Couldn’t confirm your vote. Check your sign-in. ", retry);
+      if (document.activeElement === document.body) retry.focus({ preventScroll: true });
+    } finally {
+      card.removeAttribute("aria-busy");
+      for (const button of buttons) button.disabled = false;
+    }
+  };
   const head = div("cgm-poll-head");
   if (poll.badge) head.append(span("cgm-poll-badge", poll.badge));
   if (poll.author) {
@@ -2105,11 +2250,12 @@ function pollCard(poll, onVote, onClear) {
     if (option.percent) tail.append(span("cgm-poll-percent", option.percent));
     if (option.vote) {
       const button = Object.assign(document.createElement("button"), { type: "button", className: "cgm-poll-choose", textContent: option.mine ? "Your vote" : "Choose" });
+      if (label.textContent) button.setAttribute("aria-label", button.textContent + " " + label.textContent.trim());
       if (option.mine || voted) {
         button.disabled = true;
         if (option.mine) box.classList.add("cgm-poll-option--mine");
       } else {
-        button.addEventListener("click", () => onVote(poll, option, button));
+        button.addEventListener("click", () => submit(option.vote));
       }
       tail.append(button);
     }
@@ -2118,59 +2264,60 @@ function pollCard(poll, onVote, onClear) {
   }
   card.append(options);
   // A poll the reader has voted on can be taken back.
-  if (poll.clearVote && onClear) {
+  if (poll.clearVote) {
     const clear = Object.assign(document.createElement("button"), { type: "button", className: "cgm-poll-clear", textContent: "Clear vote" });
-    clear.addEventListener("click", () => onClear(poll, clear));
+    clear.addEventListener("click", () => submit(poll.clearVote, true));
     card.append(clear);
   }
+  card.append(status);
   return card;
+}
+
+function renderPolls(holder, data, limit = data.polls.length) {
+  const render = (poll, index) => pollCard(poll, (card, result) => {
+    data.polls[index] = result;
+    cachePolls(data);
+    const next = render(result, index);
+    const focus = card.contains(document.activeElement) || document.activeElement === document.body;
+    card.replaceWith(next);
+    if (focus) (next.querySelector("button:enabled") || next.querySelector("a"))?.focus({ preventScroll: true });
+  });
+  holder.replaceChildren(...data.polls.slice(0, limit).map(render));
 }
 
 // The polls section of the User Comments tab: the heading, the newest polls
 // and a link to the page that carries all of them.
-function pollsSection(onVote) {
-  const section = div("cgm-polls");
-  const title = Object.assign(document.createElement("h3"), { className: "cgm-polls-title" });
+function pollsSection() {
+  const title = Object.assign(document.createElement("h3"), { className: "cgm-polls-title", textContent: "User Polls" });
   const all = Object.assign(document.createElement("a"), { className: "cgm-polls-all", href: POLLS_URL, textContent: "All polls" });
-  const head = div("cgm-polls-head");
-  head.append(title, all);
   const list = div("cgm-poll-list");
-  section.append(head, list);
-  const paint = (polls) => {
-    title.textContent = polls.count ? `User Polls (${polls.count})` : "User Polls";
-    list.replaceChildren(...polls.polls.slice(0, SHOWN).map((poll) => pollCard(poll, onVote)));
+  const retry = Object.assign(document.createElement("button"), { type: "button", className: "cgm-poll-clear", textContent: "Retry" });
+  const load = async () => {
+    retry.disabled = true;
+    try {
+      const data = await loadPolls();
+      title.textContent = data.count ? `User Polls (${data.count})` : "User Polls";
+      renderPolls(list, data, SHOWN);
+    } catch {
+      const error = span("cgm-action-status", "Couldn’t load polls.");
+      error.setAttribute("role", "alert");
+      list.replaceChildren(error, retry);
+      retry.disabled = false;
+    }
   };
-  return { section, paint };
+  retry.addEventListener("click", load);
+  load();
+  return div("cgm-polls", div("cgm-polls-head", title, all), list);
 }
 
-// The site's own polls page carries the same cards as the User Comments tab,
-// read out of the page itself. The site's vote buttons go with them, so a vote
-// from here is the same postback the tab sends, and the page's own filters
-// keep posting back to this page.
 function buildPollsPage() {
   const holder = document.querySelector(".q-up-holder");
   if (!holder) return null;
-  const onVote = (poll, option, button) => {
-    button.disabled = true;
-    votePoll(option.vote)
-      .then((polls) => paint(polls))
-      .catch((error) => console.error("ClutchGM could not record the vote", error))
-      .finally(() => { button.disabled = false; });
-  };
-  const onClear = (poll, button) => {
-    button.disabled = true;
-    votePoll(poll.clearVote, "Clear Vote")
-      .then((polls) => paint(polls))
-      .catch((error) => console.error("ClutchGM could not clear the vote", error))
-      .finally(() => { button.disabled = false; });
-  };
-  const paint = (polls) => {
-    holder.replaceChildren(...polls.polls.map((poll) => pollCard(poll, onVote, onClear)));
-  };
-  paint(parsePolls(holder.innerHTML));
+  const data = parsePolls(holder.innerHTML);
+  if (data.polls.length) renderPolls(holder, data);
   return holder;
 }
-return { parsePolls, loadPolls, votePoll, pollsSection, buildPollsPage };
+return { parsePolls, pollsSection, buildPollsPage };
 })();
 
 // ---- src/bbm-updates.js
@@ -2686,8 +2833,8 @@ function scoreboard(html, { shift = dayShift() } = {}) {
 function leagueOptions(html) {
   const select = String(html).match(/<select[^>]*name=['"]pageTitleRowLeague['"][^>]*>([\s\S]*?)<\/select>/);
   if (!select) return [];
-  return [...select[1].matchAll(/<option([^>]*)value=['"](\d+)['"][^>]*>([^<]*)</g)]
-    .map((m) => ({ id: m[2], name: m[3].trim(), selected: /selected/.test(m[1]) }));
+  return [...select[1].matchAll(/<option\b([^>]*\svalue=['"](\d+)['"][^>]*)>([^<]*)</gi)]
+    .map((m) => ({ id: m[2], name: m[3].trim(), selected: /\sselected(?=\s|=|$)/i.test(m[1]) }));
 }
 
 // The site serves the matchup page only for a session that carries a league;
@@ -3477,7 +3624,7 @@ return { teamFile, logoPath, teamColor, normalizeName, espnIdFor, headshotURL, i
 })();
 
 // ---- src/bbm-live.js
-const { scoreLine, setLeague, leagueBoards, renderLive } = (() => {
+const { scoreLine, renderLive } = (() => {
 // Matchup Monster tab: one card per league with the matchup score, the two
 // teams' numbers lined out, and the free agents who would help the reader's
 // side. The site serves the matchup page only when the session already carries
@@ -3521,52 +3668,57 @@ function scoreLine(cats, compare) {
   return { w, l, t, marks };
 }
 
-// Set the league the session carries. The site's league picker posts back to
-// the page it lives on, and the home page's picker is the one that can be
-// posted from anywhere.
-async function setLeague(id) {
-  const home = await (await fetch(location.href, { credentials: "same-origin" })).text();
-  await postFields(location.href, hiddenFields(home), { __EVENTTARGET: "pageTitleRowLeague", __EVENTARGUMENT: "", pageTitleRowLeague: id });
+function selected(html) {
+  return leagueOptions(html).find((league) => league.selected)?.id;
 }
 
-// Walk every league, reporting each board as it arrives. The session's league
-// is restored afterwards, so a later visit to the matchup page lands where
-// the reader left it.
-async function leagueBoards({ onLeague, onUnavailable } = {}) {
-  if (new URL(pageURL(SCORE_URL)).origin !== location.origin) return;
-  // The site answers the matchup page with a redirect to the rankings when the
-  // session carries no league, and the league picker posts back to the page it
-  // lives on, so the league is set from the home page first.
-  const home = await (await fetch(location.href, { credentials: "same-origin" })).text();
-  const leagues = leagueOptions(home);
-  if (!leagues.length) {
-    onUnavailable?.();
-    return;
-  }
-  const current = leagues.find((league) => league.selected)?.id ?? leagues[0].id;
+async function switchLeague(url, html, id) {
+  if (!leagueOptions(html).some((league) => league.id === id)) throw new Error("Missing league");
+  const page = await postFields(url, hiddenFields(html), {
+    __EVENTTARGET: "pageTitleRowLeague", __EVENTARGUMENT: "", pageTitleRowLeague: id,
+  });
+  if (selected(page) !== id) throw new Error("Unconfirmed league");
+  return page;
+}
+
+async function setLeague(id) {
+  return switchLeague(location.href, await readPage(location.href), id);
+}
+
+async function leagueBoards() {
+  const home = await readPage(location.href);
+  const original = selected(home);
+  if (!original) throw new Error("No selected league");
+  await switchLeague(location.href, home, original);
+  const url = pageURL(SCORE_URL);
+  let page = await readPage(url);
+  if (!servesMatchups(page) || selected(page) !== original) throw new Error("No matchup page");
+  const boards = [];
+  let restore = false;
   try {
-    await setLeague(current);
-  } catch { /* the session may already carry a league */ }
-  let html = await (await fetch(pageURL(SCORE_URL), { credentials: "same-origin" })).text();
-  if (!servesMatchups(html)) {
-    onUnavailable?.();
-    return;
-  }
-  // The matchup page carries the same league picker as the home page.
-  const options = leagueOptions(html);
-  let showing = current;
-  for (const league of options) {
-    try {
-      if (league.id !== showing) {
-        html = await postFields(pageURL(SCORE_URL), hiddenFields(html), { __EVENTTARGET: "pageTitleRowLeague", __EVENTARGUMENT: "", pageTitleRowLeague: league.id });
-        showing = league.id;
+    for (const { id, name } of leagueOptions(page)) {
+      if (id !== selected(page)) {
+        // Even a lost response may have changed the session.
+        restore = true;
+        page = await switchLeague(url, page, id);
+        restore = id !== original;
       }
-      onLeague?.({ id: league.id, name: league.name, board: scoreboard(html) });
-    } catch { /* one league failing leaves the rest standing */ }
+      if (!servesMatchups(page)) throw new Error("No matchup page");
+      boards.push({ id, name, board: scoreboard(page) });
+    }
+  } finally {
+    if (restore) {
+      try {
+        await switchLeague(url, page, original);
+      } catch {
+        // Retry on the home picker with fresh form fields. Don't hide an
+        // unconfirmed restore behind a successful update timestamp.
+        try { await setLeague(original); }
+        catch { throw Object.assign(new Error("Couldn’t restore league"), { original }); }
+      }
+    }
   }
-  if (showing !== current) {
-    try { await postFields(pageURL(SCORE_URL), hiddenFields(html), { __EVENTTARGET: "pageTitleRowLeague", __EVENTARGUMENT: "", pageTitleRowLeague: current }); } catch { /* the league picker keeps the last league; harmless */ }
-  }
+  return boards;
 }
 
 const div = (className, ...nodes) => {
@@ -3577,21 +3729,6 @@ const div = (className, ...nodes) => {
 };
 
 const span = (className, text) => Object.assign(document.createElement("span"), { className, textContent: text });
-
-// "Open matchup" opens the site's own matchup page. The page answers for the
-// league in the session, so the league is set first and the page asked for
-// afterwards.
-function matchupLink(text, league) {
-  const anchor = Object.assign(document.createElement("a"), { className: "cgm-match-link", href: pageURL(SCORE_URL), textContent: text });
-  anchor.addEventListener("click", (event) => {
-    event.preventDefault();
-    const go = () => { location.href = pageURL(SCORE_URL); };
-    if (!league) return go();
-    setLeague(league.id).then(go, go);
-  });
-  return anchor;
-}
-
 
 // The site's Final numbers: whole counts as they are, a missing one as a dash.
 const finalNumber = (value) => (value === null || value === undefined ? "—" : String(value));
@@ -3641,7 +3778,14 @@ function modeSwitch(mode, onPick) {
     const button = Object.assign(document.createElement("button"), { type: "button", className: "cgm-match-mode", textContent: label });
     button.setAttribute("aria-pressed", String(key === mode));
     if (key === mode) button.classList.add("cgm-match-mode--on");
-    button.addEventListener("click", () => onPick(key));
+    button.addEventListener("click", () => {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      for (const item of wrap.children) {
+        item.setAttribute("aria-pressed", String(item === button));
+        item.classList.toggle("cgm-match-mode--on", item === button);
+      }
+      onPick(key);
+    });
     wrap.append(button);
   }
   return wrap;
@@ -3704,10 +3848,13 @@ function streamerCalendar(board, streamers) {
 // One league's card: the score line names its leader, the table carries the
 // numbers in one grid with a switch between the matchup week and the season
 // totals, and the streamers sit on the week's calendar.
-function matchCard({ id, name, board }) {
+function matchCard({ id, name, board }, { modes, open, save }) {
   const card = div("cgm-match");
   card.dataset.league = id;
-  const head = div("cgm-match-head", div("cgm-match-league", name), matchupLink("Open matchup →", { id }));
+  const link = Object.assign(document.createElement("button"), { type: "button", className: "cgm-match-link", textContent: "Open matchup →" });
+  link.setAttribute("aria-label", `Open matchup for ${name}`);
+  link.addEventListener("click", () => open(id, name, link));
+  const head = div("cgm-match-head", div("cgm-match-league", name), link);
   card.append(head);
   if (!board) {
     card.append(div("cgm-match-note", "Roto league — no matchup scoreboard."));
@@ -3734,14 +3881,17 @@ function matchCard({ id, name, board }) {
 
   // One grid for both modes: the categories line up and each number sits
   // under the team it belongs to.
-  let mode = "current";
+  const mode = board.final && modes[id] === "final" ? "final" : "current";
   const body = div("cgm-match-body");
-  const paint = () => {
-    body.replaceChildren();
-    if (board.final) body.append(modeSwitch(mode, (next) => { mode = next; paint(); }));
-    body.append(matchTable(board, mode));
-  };
-  paint();
+  let table = matchTable(board, mode);
+  if (board.final) body.append(modeSwitch(mode, (next) => {
+    modes[id] = next;
+    save();
+    const replacement = matchTable(board, next);
+    table.replaceWith(replacement);
+    table = replacement;
+  }));
+  body.append(table);
   card.append(body);
 
   if (board.streamers?.length) {
@@ -3764,74 +3914,100 @@ const compareText = (value) => {
 const readLive = () => {
   try {
     const cached = JSON.parse(sessionStorage.getItem(LIVE_KEY));
-    if (cached && Date.now() - cached.at < REFRESH_MS) return cached.boards;
+    if (cached?.boards?.length && Date.now() - cached.at < REFRESH_MS) return cached;
   } catch { /* storage blocked */ }
   return null;
 };
 
-const writeLive = (boards) => {
-  try { sessionStorage.setItem(LIVE_KEY, JSON.stringify({ at: Date.now(), boards })); } catch { /* storage blocked */ }
-};
-
-// The tab body: a refresh row plus one card per league. Cards render as their
-// leagues arrive, and the timer only refetches while the tab is open.
+// Replace the list only once every card and the original selection are ready.
 function renderLive(panel) {
   const stamp = div("cgm-live-stamp", "Not updated yet");
+  stamp.setAttribute("role", "status");
   const refresh = Object.assign(document.createElement("button"), { type: "button", className: "cgm-show-all", textContent: "Refresh" });
   // The same head row as every other surface: the section's name on the left,
   // the stamp and the refresh on the right.
   const bar = div("cgm-panelhead");
   bar.append(div("cgm-panelhead-left", div("cgm-panelhead-title", "Matchup Monster")), div("cgm-panelhead-left", stamp, refresh));
   const list = div("cgm-live-list");
-  panel.append(bar, list);
+  const notice = div("cgm-action-status");
+  notice.setAttribute("role", "alert");
+  panel.append(bar, notice, list);
 
-  const boards = [];
-  const upsert = ({ id, name, board }) => {
-    const at = boards.findIndex((entry) => entry.id === id);
-    if (at >= 0) boards[at] = { id, name, board };
-    else boards.push({ id, name, board });
-    list.querySelector(`[data-league="${id}"]`)?.remove();
-    list.append(matchCard({ id, name, board }));
-  };
+  const modes = {};
   let running = false;
-  const update = async () => {
-    if (running) return;
-    running = true;
-    refresh.disabled = true;
+  let opening = false;
+  let restore = null;
+  const open = async (id, name, link) => {
+    if (opening) return;
+    opening = true;
+    link.disabled = refresh.disabled = true;
+    link.textContent = "Opening…";
     try {
-      const cached = readLive();
-      if (cached?.length) {
-        for (const entry of cached) upsert(entry);
-      } else {
-        list.replaceChildren();
-        boards.length = 0;
-        await leagueBoards({
-          onLeague: upsert,
-          onUnavailable: () => {
-            // The site will not serve the matchup page, so there is nothing to
-            // list: say so once instead of showing a league per row with no
-            // scores in them.
-            list.replaceChildren(div("cgm-match-note", "Basketball Monster is not serving the Matchup Monster page right now — it redirects to the rankings when the session carries no league."));
-          },
-        });
-        writeLive(boards);
-      }
-      const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-      stamp.textContent = `Updated ${time}`;
-    } catch { /* the previous cards stand; a failed refresh is not a page error */ }
-    running = false;
-    refresh.disabled = false;
+      await withLeague(async () => {
+        await setLeague(id);
+        location.assign(pageURL(SCORE_URL));
+      });
+    } catch {
+      notice.textContent = `Couldn’t confirm ${name}. Try Open matchup again.`;
+    } finally {
+      opening = false;
+      link.textContent = "Open matchup →";
+      link.disabled = false;
+      refresh.disabled = running;
+    }
   };
-  refresh.addEventListener("click", () => {
-    try { sessionStorage.removeItem(LIVE_KEY); } catch { /* storage blocked */ }
-    update();
-  });
+
+  const update = async (force = false) => {
+    if (running || opening) return;
+    running = refresh.disabled = true;
+    try {
+      const cached = !force && !restore && readLive();
+      const data = cached || await withLeague(async () => {
+        if (restore) {
+          await setLeague(restore);
+          restore = null;
+        }
+        return { boards: await leagueBoards(), at: Date.now() };
+      });
+      if (opening) return;
+      if (cached) {
+        for (const { id } of data.boards) if (data.modes?.[id] === "final") modes[id] = "final";
+      }
+      // Remember each selection with these scores, preserving their actual
+      // fetch time. Changing modes must never extend the cache lifetime.
+      const save = () => {
+        try { sessionStorage.setItem(LIVE_KEY, JSON.stringify({ ...data, modes })); } catch { /* storage blocked */ }
+      };
+      const cards = data.boards.map(entry => matchCard(entry, { modes, open, save }));
+      const focused = document.activeElement;
+      const id = focused?.closest(".cgm-match")?.dataset.league;
+      const old = focused?.closest(".cgm-match-modes");
+      const index = old ? [...old.children].indexOf(focused) : -1;
+      list.replaceChildren(...cards);
+      const card = cards.find((item) => item.dataset.league === id);
+      const target = index < 0 ? card?.querySelector(".cgm-match-link") : card?.querySelectorAll(".cgm-match-mode")[index];
+      target?.focus({ preventScroll: true });
+      if (!cached) save();
+      notice.textContent = "";
+      const time = new Date(data.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      stamp.textContent = `Updated ${time}`;
+    } catch (error) {
+      restore = error.original || restore;
+      notice.textContent = restore
+        ? "Couldn’t restore your league. Press Refresh to retry before using other pages."
+        : list.children.length ? "Scores may be out of date. Press Refresh to retry." : "Couldn’t load matchups. Check your league and press Refresh.";
+    } finally {
+      running = false;
+      refresh.disabled = opening;
+    }
+  };
+  refresh.addEventListener("click", () => update(true));
   update();
   setInterval(() => {
-    if (!panel.hidden && !document.hidden) update();
+    if (!panel.hidden && !document.hidden && !restore) update(true);
   }, REFRESH_MS);
 }
-return { scoreLine, setLeague, leagueBoards, renderLive };
+return { scoreLine, renderLive };
 })();
 
 // ---- src/bbm-boxsheet.js
@@ -3846,6 +4022,7 @@ const { gameSection, gameTable, gamePlayers, analystComments, openBox } = (() =>
 // the last column of its table: the comment itself is the tooltip's title and
 // the analyst's name sits beside the mark. The comments the community leaves
 // are on a different page and are not what a reader wants beside a box score.
+
 
 
 
@@ -3948,12 +4125,12 @@ const readCache = () => {
 };
 
 // The Live Results page, once per tab per ten minutes.
-async function loadAnalysts() {
+async function loadAnalysts(signal) {
   const cached = readCache();
   if (cached) return cached;
   // The page is only readable from the site's own origin.
   if (new URL(RESULTS_URL, location.href).origin !== location.origin) return [];
-  const response = await fetch(pageURL(RESULTS_URL), { credentials: "same-origin" });
+  const response = await fetch(pageURL(RESULTS_URL), { credentials: "same-origin", signal });
   if (!response.ok) throw new Error(`the live results page answered ${response.status}`);
   const comments = analystComments(await response.text());
   try { sessionStorage.setItem(RESULTS_KEY, JSON.stringify({ at: Date.now(), comments })); } catch { /* storage blocked */ }
@@ -3967,97 +4144,84 @@ function openBox(game, board, opener) {
   const table = section && gameTable(section);
   if (!table) return null;
 
-  const overlay = document.createElement("div");
-  overlay.className = "cgm-overlay";
-  const sheet = document.createElement("div");
-  sheet.className = "cgm-sheet cgm-sheet--box";
-  sheet.setAttribute("role", "dialog");
-  sheet.setAttribute("aria-modal", "true");
-  sheet.setAttribute("aria-label", `Box score ${game.away.team} at ${game.home.team}`);
-  const head = document.createElement("div");
-  head.className = "cgm-sheet-head";
-  const title = Object.assign(document.createElement("span"), { className: "cgm-sheet-title", textContent: scoreLine(game) });
-  const close = Object.assign(document.createElement("button"), { type: "button", className: "cgm-sheet-close", textContent: "Close" });
-  head.append(title, close);
-  const body = document.createElement("div");
-  body.className = "cgm-box-body";
+  const request = new AbortController();
+  const sheet = createPanel("cgm-game-box", scoreLine(game), {
+    dismiss: "Close",
+    onClose() {
+      request.abort();
+      sheet.element.remove();
+    },
+  });
+  sheet.element.classList.add("cgm-sheet--box");
+  sheet.body.classList.add("cgm-box-body");
+  sheet.done.classList.add("cgm-sheet-close");
   const tableBox = document.createElement("div");
   tableBox.className = "cgm-box-table";
   tableBox.innerHTML = inert(table);
   const notes = document.createElement("div");
   notes.className = "cgm-box-notes";
-  body.append(tableBox, notes);
-  sheet.append(head, body);
-  overlay.append(sheet);
-  document.body.append(overlay);
-
-  // The table becomes a board like every other table on the site: its own
-  // scroller, a sticky header and a sticky name column.
-  buildBoards();
+  notes.setAttribute("aria-live", "polite");
+  // Prepare just this table before the dialog takes focus. Read its
+  // colors once visible, without repainting the news behind the dialog.
+  buildBoards(tableBox);
   enhanceTables(tableBox);
-  paintBoards();
+  sheet.body.append(tableBox, notes);
+  document.body.append(sheet.element);
+  sheet.open(opener);
+  paintBoards(tableBox);
 
   const ids = new Set(gamePlayers(table).map((player) => player.id));
-  const show = (heading, list, back) => {
-    notes.replaceChildren();
+  // The game and all players share the same results page. A response
+  // populates the current selection, even if the reader has changed it.
+  let player;
+  let comments;
+  let failed = false;
+  const show = () => {
+    const heading = player ? `Analyst comment on ${player.name}` : "Analyst comments on this game's players";
     const label = div("cgm-box-notes-head", heading);
-    if (back) {
+    if (player) {
       const again = Object.assign(document.createElement("button"), { type: "button", className: "cgm-show-all", textContent: "← All this game's players" });
-      again.addEventListener("click", back);
+      again.addEventListener("click", () => {
+        const origin = player.link;
+        player = null;
+        show();
+        origin.focus({ preventScroll: true });
+      });
       label.append(again);
     }
-    notes.append(label);
-    if (!list.length) {
-      notes.append(div("cgm-box-empty", "No analyst comment for these players."));
-      return;
-    }
-    for (const comment of list) notes.append(analystCard(comment));
-  };
-
-  const gameNotes = async () => {
-    try {
-      const comments = await loadAnalysts();
-      show("Analyst comments on this game's players", comments.filter((comment) => ids.has(comment.id)));
-    } catch (error) {
-      console.error("ClutchGM could not read the live results page", error);
-      show("Analyst comments on this game's players", []);
+    notes.replaceChildren(label);
+    if (failed) {
+      const retry = Object.assign(document.createElement("button"), { type: "button", className: "cgm-show-all", textContent: "Retry" });
+      retry.addEventListener("click", load);
+      notes.append(div("cgm-box-empty", "Couldn’t load analyst comments. "), retry);
+    } else if (!comments) {
+      notes.append(div("cgm-box-empty", "Loading comments…"));
+    } else {
+      const list = comments.filter(comment => player ? comment.id === player.id : ids.has(comment.id));
+      if (!list.length) notes.append(div("cgm-box-empty", "No analyst comment for these players."));
+      for (const comment of list) notes.append(analystCard(comment));
     }
   };
 
-  // A player in the table opens that player's own analyst comment.
+  async function load() {
+    failed = false;
+    show();
+    try { comments = await loadAnalysts(request.signal); }
+    catch { failed = true; }
+    if (sheet.element.open) show();
+  }
+
   for (const link of tableBox.querySelectorAll("a[href*='playerinfo.aspx' i]")) {
     link.addEventListener("click", (event) => {
       event.preventDefault();
       const id = new URL(link.href, location.href).searchParams.get("i");
       if (!id) return;
-      const name = link.textContent.trim();
-      show(`Analyst comment on ${name}`, []);
-      loadAnalysts().then(
-        (comments) => show(`Analyst comment on ${name}`, comments.filter((comment) => comment.id === id), () => gameNotes()),
-        (error) => {
-          console.error("ClutchGM could not read the live results page", error);
-          show(`Analyst comment on ${name}`, [], () => gameNotes());
-        },
-      );
+      player = { link, id, name: link.textContent.trim() };
+      show();
     });
   }
-
-  const hide = () => {
-    overlay.hidden = true;
-    document.documentElement.classList.remove("cgm-lock");
-    overlay.remove();
-    opener?.focus();
-  };
-  close.addEventListener("click", hide);
-  overlay.addEventListener("click", (event) => { if (event.target === overlay) hide(); });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !overlay.hidden) hide();
-  });
-  overlay.hidden = false;
-  document.documentElement.classList.add("cgm-lock");
-  close.focus();
-  gameNotes();
-  return overlay;
+  load();
+  return sheet.element;
 }
 return { gameSection, gameTable, gamePlayers, analystComments, openBox };
 })();
@@ -4200,6 +4364,8 @@ function gameRow(game, onBox) {
     // The box score opens over the tab, so the reader keeps the board behind
     // it and the sheet closes back onto the row they came from.
     const box = Object.assign(document.createElement("button"), { type: "button", className: "cgm-today-box", textContent: "Box" });
+    box.setAttribute("aria-label", `Box score for ${game.away.team} at ${game.home.team}`);
+    box.setAttribute("aria-haspopup", "dialog");
     box.addEventListener("click", () => onBox(game, box));
     meta.append(box);
   }
@@ -4210,6 +4376,7 @@ function gameRow(game, onBox) {
 function renderToday(panel) {
   const when = div("cgm-panelhead-title", "Loading the day's games…");
   const stamp = div("cgm-today-stamp", "Not updated yet");
+  stamp.setAttribute("role", "status");
   const refresh = Object.assign(document.createElement("button"), { type: "button", className: "cgm-show-all", textContent: "Refresh" });
   const back = Object.assign(document.createElement("button"), { type: "button", className: "cgm-today-step", textContent: "‹", title: "Previous day" });
   back.setAttribute("aria-label", "Previous day");
@@ -4242,36 +4409,35 @@ function renderToday(panel) {
   const fail = (error) => {
     console.error("ClutchGM could not read the NBA Today board", error);
     (window.__cgmErrors ||= []).push(`today: ${error.message}`);
+    if (!html) when.textContent = "NBA Today";
     stamp.textContent = "Could not read the Box Scores page";
-    if (!list.children.length) list.append(div("cgm-today-empty", "Could not read the Box Scores page."));
+    if (!list.children.length) list.append(div("cgm-today-empty", "Press Refresh to load games and use the date controls."));
   };
 
-  const load = async () => {
-    const response = await fetch(pageURL(BOARD), { credentials: "same-origin" });
-    if (!response.ok) throw new Error(`the box scores page answered ${response.status}`);
-    html = await response.text();
-    paint(html);
+  const accept = (page) => {
+    if (!boardDate(page) && !todayBoard(page)) throw new Error("Missing Box Scores board");
+    html = page;
+    paint(page);
     stampNow();
   };
+  const load = async () => accept(await readPage(pageURL(BOARD)));
   // The site's own Next and Back buttons move the board one day at a time.
-  const move = (direction) => postFields(pageURL(BOARD), hiddenFields(html), direction === "next" ? { NEXT: "Next" } : { BACK: "Back" });
+  const move = (direction, page = html) => postFields(pageURL(BOARD), hiddenFields(page), direction === "next" ? { NEXT: "Next" } : { BACK: "Back" });
   const step = async (direction) => {
     if (!html) return;
-    html = await move(direction);
-    paint(html);
-    stampNow();
+    accept(await move(direction));
   };
   // Today is a day away on the same control, so the walk is one post per day.
   const jump = async () => {
     if (!html) return;
     const target = todayNumber();
+    let page = html;
     for (let count = 0; count < MAX_JUMP; count += 1) {
-      const date = boardDate(html);
+      const date = boardDate(page);
       if (!date || boardNumber(date) === target) break;
-      html = await move(boardNumber(date) < target ? "next" : "back");
+      page = await move(boardNumber(date) < target ? "next" : "back", page);
     }
-    paint(html);
-    stampNow();
+    accept(page);
   };
 
   let running = false;
@@ -4286,8 +4452,7 @@ function renderToday(panel) {
     }
     running = false;
     refresh.disabled = false;
-    back.disabled = false;
-    next.disabled = false;
+    back.disabled = next.disabled = !html;
     const date = boardDate(html);
     today.disabled = !date || boardNumber(date) === todayNumber();
   };
@@ -4368,14 +4533,8 @@ const { mineIDs } = (() => {
 // Monster marks nothing client-side — no class and no data attribute says a
 // story is yours — so the id set is read from the two pages that hold it: the
 // selected box of the watch list, and the roster of the user's own team. Both
-// are fetched once and cached, and a page that will not load leaves the feed
-// unmarked rather than failing it.
-const KEY = "cgmBbmMine";
-const TTL = 6 * 60 * 60 * 1000;
-const PAGES = ["watchlist.aspx", "teamplayers.aspx"];
+// are read in the active session. Never reuse another account's local IDs.
 
-const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
-const write = (ids) => { try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), ids })); } catch { /* storage blocked */ } };
 
 // The watch list prints its players one option each, with the player id as the
 // option value.
@@ -4402,31 +4561,34 @@ const rosterTable = (doc) => [...doc.querySelectorAll("table")]
 // against the page's own id index by name.
 const rosterIDs = (doc) => {
   const byName = nameIDs(doc);
-  const rows = rosterTable(doc)?.tBodies[0]?.rows || [];
+  const table = rosterTable(doc);
+  if (!table) throw new Error("Missing team roster");
+  const rows = table.tBodies[0]?.rows || [];
+  if (rows.length && !byName.size) throw new Error("Missing player list");
   return [...rows]
     .map((row) => [...row.cells].map((cell) => byName.get(nameKey(cell.textContent))).find(Boolean))
     .filter(Boolean);
 };
 
-async function mineIDs() {
-  const cached = read();
-  if (cached && Date.now() - cached.at < TTL) return new Set(cached.ids);
-
-  const ids = new Set();
-  for (const page of PAGES) {
-    // The pages are only readable from the site's own origin; anywhere else
-    // (a saved copy, a test host) there is nothing to read and nothing to say.
-    if (new URL(page, location.href).origin !== location.origin) return ids;
-    try {
-      const response = await fetch(page, { credentials: "same-origin" });
-      if (!response.ok) continue;
-      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
-      (page.startsWith("watch") ? watchIDs(doc) : rosterIDs(doc)).forEach((id) => ids.add(id));
-    } catch { /* the page is optional: without it the feed is simply unmarked */ }
+async function readIDs(page, watch) {
+  const doc = new DOMParser().parseFromString(await readPage(pageURL(page)), "text/html");
+  if (watch) {
+    if (!doc.querySelector("#SelectedPlayersListBox")) throw new Error("Missing watch list");
+    return watchIDs(doc);
   }
-  // A run where both pages failed must not be remembered as "you own nobody".
-  if (ids.size) write([...ids]);
-  return ids;
+  return rosterIDs(doc);
+}
+
+function mineIDs() {
+  // Matchup Monster temporarily changes the site's league while reading
+  // other boards. Read both sources under the same lock.
+  return withLeague(async () => {
+    const sources = await Promise.allSettled([readIDs("watchlist.aspx", true), readIDs("teamplayers.aspx", false)]);
+    return {
+      ids: new Set(sources.flatMap(source => source.value || [])),
+      complete: sources.every(source => source.status === "fulfilled"),
+    };
+  });
 }
 return { mineIDs };
 })();
@@ -4440,6 +4602,7 @@ const { elapsedBucket, wordLabel, teamForNames, buildBylines, dressStories, tagL
 // (the full list, bodies borrowed from the comments page), and Matchup Monster
 // (one live scoreboard card per league). Nodes are moved, never cloned, so the
 // site's own postbacks keep working.
+
 
 
 
@@ -4501,8 +4664,7 @@ function wordLabel(word) {
 
 const storyCards = (body) => [...body.querySelectorAll(".news-card")].filter((card) => card.querySelector(".news-card-test-header"));
 
-// Tag every card with its status word and its elapsed bucket, and let a click
-// open the full note in place.
+// Tag every card with its status word and its elapsed bucket.
 function tagStories(cards, bucket = elapsedBucket) {
   const words = new Map();
   for (const card of cards) {
@@ -4535,9 +4697,6 @@ function tagStories(cards, bucket = elapsedBucket) {
       header.dataset.cgmMoved = "1";
       player.append(header);
     }
-    card.addEventListener("click", (event) => {
-      if (!event.target.closest("a, button, input, label, select")) card.classList.toggle("cgm-open");
-    });
   }
   return words;
 }
@@ -4875,22 +5034,27 @@ function paint(cards, list, ui, state, fold = true, mine = false) {
   // the list, not merely unstyled.
   for (const card of cards) {
     card.classList.toggle("cgm-gone", !listed.has(card));
-    card.classList.remove("cgm-lead", "cgm-brief");
   }
-  paintHeadings(list, shown.filter((card) => listed.has(card)));
+  const visible = [...listed];
+  paintHeadings(list, visible);
   ui.empty.hidden = shown.length > 0;
   ui.more.hidden = !fold || shown.length <= NEWS_VISIBLE;
   ui.more.textContent = state.all ? "Show fewer" : `Show all ${shown.length} stories`;
+  return visible;
 }
 
 // Stories about the user's own players take a mark once the id set arrives.
 function markMine(cards, ids) {
-  if (!ids.size) return;
   const badge = Object.assign(document.createElement("span"), { className: "cgm-mine-mark", textContent: "Your player" });
   badge.title = "This story is about a player on your team or watch list";
   for (const card of cards) {
-    if (!ids.has(playerID(card))) continue;
-    card.classList.add("cgm-mine");
+    const mine = ids.has(playerID(card));
+    if (card.classList.contains("cgm-mine") === mine) continue;
+    card.classList.toggle("cgm-mine", mine);
+    if (!mine) {
+      card.querySelector(".cgm-mine-mark")?.remove();
+      continue;
+    }
     card.querySelector(".news-card-test-header")?.append(badge.cloneNode(true));
   }
 }
@@ -4921,12 +5085,31 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
   empty.hidden = true;
   const more = Object.assign(document.createElement("button"), { type: "button", className: "cgm-show-all" });
   const ui = { empty, more };
-  const draw = () => {
-    paint(cards, list, ui, state, !all, mine);
-    // Past Days replaces the cards after page load. A status filter can
-    // also reveal cards that had no visible backdrop in the first pass.
+  const notice = div("cgm-action-status");
+  notice.setAttribute("role", "status");
+  const retry = Object.assign(document.createElement("button"), { type: "button", className: "cgm-show-all", textContent: "Retry" });
+  let membership = "loading";
+  let visible = [];
+  const checked = new WeakMap();
+  const checkColors = () => {
+    if (list.closest("[hidden]") || !visible.length) return;
+    const theme = currentTheme();
+    // History can finish in a hidden panel. Only mark cards checked after
+    // they have a visible backdrop in this theme.
+    if (visible.every(card => checked.get(card) === theme)) return;
     fixLegibility(list);
-    fillTweets(cards.filter((card) => !card.classList.contains("cgm-gone")));
+    for (const card of visible) checked.set(card, theme);
+  };
+  const draw = () => {
+    visible = paint(cards, list, ui, state, !all, mine);
+    notice.replaceChildren();
+    if (state.mine && membership !== "ready") {
+      empty.hidden = true;
+      if (membership === "loading") notice.append("Checking your players…");
+      else notice.append("Couldn’t load your full team and watch list. ", retry);
+    }
+    checkColors();
+    fillTweets(visible);
   };
   more.addEventListener("click", () => { state.all = !state.all; draw(); });
 
@@ -4940,6 +5123,7 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
     draw();
   });
   const setWords = (counts) => {
+    list.classList.toggle("cgm-long-feed", cards.length > 60);
     status.replaceChildren(new Option(`All statuses (${cards.length})`, "all"));
     for (const [word, count] of counts) {
       status.add(new Option(`${wordLabel(word) || "No status"} (${count})`, word));
@@ -4959,7 +5143,7 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
   }
 
   body.prepend(head);
-  body.append(list, empty, more);
+  body.append(notice, list, empty, more);
   dressStories(list);
   draw();
 
@@ -4969,18 +5153,33 @@ function buildNews(body, { all = false, bucket = elapsedBucket, mine = false } =
     check.addEventListener("change", () => { state.mine = check.checked; draw(); });
   }
 
-  // History can replace the cards while the roster is loading. Apply the
-  // same roster to the badges and the filter on whichever cards are current.
-  mineIDs().then((ids) => {
+  // History may replace the cards while the watch list and roster load.
+  // Recheck on return from another tab or the back-forward cache.
+  let request = 0;
+  const refreshMine = async () => {
+    if (document.hidden) return;
+    const current = ++request;
+    const { ids, complete } = await mineIDs();
+    if (current !== request) return;
+    membership = complete ? "ready" : "partial";
     state.mineIds = ids;
     markMine(cards, ids);
     if (state.mine) draw();
+  };
+  retry.addEventListener("click", () => {
+    membership = "loading";
+    draw();
+    refreshMine();
   });
+  document.addEventListener("visibilitychange", refreshMine);
+  window.addEventListener("pageshow", event => { if (event.persisted) refreshMine(); });
+  refreshMine();
 
   // A page that carries more history swaps the cards and keeps the feed. The
   // cards arrive after the page's own images and bylines have run, so they are
   // given their headshots and their byline here.
   return {
+    checkColors,
     setCards(next) {
       for (const card of cards) card.remove();
       cards = next;
@@ -5104,18 +5303,10 @@ function buildHome() {
   const ensurePolls = () => {
     if (pollsStarted || !found.comments) return;
     pollsStarted = true;
-    const panel = pollsSection((poll, option, button) => {
-      button.disabled = true;
-      votePoll(option.vote)
-        .then((polls) => panel.paint(polls))
-        .catch((error) => console.error("ClutchGM could not record the vote", error))
-        .finally(() => { button.disabled = false; });
-    });
-    found.comments.append(panel.section);
-    loadPolls()
-      .then((polls) => panel.paint(polls))
-      .catch((error) => console.error("ClutchGM could not read the community polls", error));
+    found.comments.append(pollsSection());
   };
+  const saved = readTab();
+  const initialTab = Object.hasOwn(panels, saved) ? saved : "news";
   const pick = (tab) => {
     for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== tab;
     writeTab(tab);
@@ -5134,7 +5325,7 @@ function buildHome() {
         { key: "live", label: "Matchup Monster" },
       ],
       pick,
-      readTab(),
+      initialTab,
     ),
   );
   const home = div("cgm-home", tabs, newsPanel, todayPanel, commentsPanel, livePanel);
@@ -5158,7 +5349,7 @@ function buildHome() {
   const ensureNews = () => {
     if (!news) return;
     // The history request can finish while another tab is visible.
-    if (newsStarted) return fixLegibility(newsPanel);
+    if (newsStarted) return news.checkColors();
     newsStarted = true;
     const control = daysControl((cards) => news.setCards(cards));
     found.news.querySelector(".cgm-panelhead")?.append(control.days);
@@ -5172,7 +5363,7 @@ function buildHome() {
     fillComments(found.comments);
   }
 
-  pick(readTab());
+  pick(initialTab);
 }
 return { elapsedBucket, wordLabel, teamForNames, buildBylines, dressStories, tagLineupTeams, commentBodies, tweetFromOEmbed, tweetEndpoints, buildNews, buildGames, buildHome };
 })();
@@ -5318,6 +5509,7 @@ const { buildPlayer } = (() => {
 // table on the right. The page actions and view toggles move into one toolbox
 // section, the schedule strip becomes day cards, and the stat toggles become
 // grouped chips. Nodes move, never clones, so postbacks keep working.
+
 
 
 
@@ -5818,77 +6010,39 @@ function buildStatToggles(strip) {
   return bar;
 }
 
-// The comments thread shows five cards inline; the rest wait in a hidden
-// store until "View all" opens the overlay. Nodes move, never clones, so the
-// vote and reply postbacks keep working.
+// Keep the dialog inside the thread. Vote and reply buttons need the
+// original form and any click handlers on the surrounding section.
 const SHOWN_COMMENTS = 5;
-
-function commentSpots(box) {
-  const cards = [...box.querySelectorAll(".comment-card")];
-  if (box.dataset.cgmComments || cards.length <= SHOWN_COMMENTS) return null;
-  box.dataset.cgmComments = "1";
-  return cards.map((card) => ({ card, parent: card.parentNode, next: card.nextSibling }));
-}
-
-function buildSheet(count, opener, onClose) {
-  const overlay = document.createElement("div");
-  overlay.className = "cgm-overlay";
-  overlay.hidden = true;
-  const sheet = document.createElement("div");
-  sheet.className = "cgm-sheet";
-  sheet.setAttribute("role", "dialog");
-  sheet.setAttribute("aria-modal", "true");
-  sheet.setAttribute("aria-label", "All comments");
-  const head = document.createElement("div");
-  head.className = "cgm-sheet-head";
-  head.append(Object.assign(document.createElement("span"), { className: "cgm-sheet-title", textContent: `All comments (${count})` }));
-  const close = Object.assign(document.createElement("button"), { type: "button", className: "cgm-sheet-close", textContent: "Close" });
-  head.append(close);
-  const list = document.createElement("div");
-  list.className = "cgm-sheet-list";
-  sheet.append(head, list);
-  overlay.append(sheet);
-  document.body.append(overlay);
-
-  const show = (open) => {
-    overlay.hidden = !open;
-    document.documentElement.classList.toggle("cgm-lock", open);
-    if (open) close.focus();
-    else opener.focus();
-  };
-  const hide = () => { onClose(); show(false); };
-  opener.addEventListener("click", () => show(true));
-  close.addEventListener("click", hide);
-  overlay.addEventListener("click", (event) => { if (event.target === overlay) hide(); });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !overlay.hidden) hide(); });
-  return { show, list };
-}
 
 function buildComments() {
   if (document.querySelector(".cgm-comments-all")) return null;
   const box = document.querySelector("#commentsCollapseId-content");
-  const spots = box && commentSpots(box);
-  if (!spots) return null;
-  const store = document.createElement("div");
-  store.className = "cgm-comment-store";
-  store.hidden = true;
-  box.append(store);
-  const cards = spots.map((spot) => spot.card);
+  if (!box) return null;
+  const cards = [...box.querySelectorAll(".comment-card")];
+  if (cards.length <= SHOWN_COMMENTS) return null;
+  const inline = cards.slice(0, SHOWN_COMMENTS);
+  const markers = inline.map(() => document.createComment("comment"));
   const open = document.createElement("button");
   open.type = "button";
   open.className = "cgm-comments-all";
   open.textContent = `View all ${cards.length} comments`;
-  spots[SHOWN_COMMENTS - 1].parent.insertBefore(open, spots[SHOWN_COMMENTS - 1].next);
-  const sheet = buildSheet(cards.length, open, () => {
-    spots.slice(0, SHOWN_COMMENTS).forEach(({ card, parent, next }) => {
-      parent.insertBefore(card, parent.contains(next) ? next : null);
-    });
-    spots.slice(SHOWN_COMMENTS).forEach(({ card }) => store.append(card));
-  });
-  spots.slice(SHOWN_COMMENTS).forEach(({ card }) => store.append(card));
+  inline.at(-1).after(open);
+  const restore = () => {
+    // A sibling card can also be in the dialog. Keep the original slots
+    // so adjacent cards return above the opener in their original order.
+    markers.forEach((marker, i) => marker.replaceWith(inline[i]));
+  };
+  const sheet = createPanel("cgm-all-comments", `All comments (${cards.length})`, { dismiss: "Close", onClose: restore });
+  sheet.body.classList.add("cgm-sheet-list");
+  sheet.done.classList.add("cgm-sheet-close");
+  sheet.body.append(...cards.slice(SHOWN_COMMENTS));
+  box.append(sheet.element);
+  open.setAttribute("aria-haspopup", "dialog");
+  open.setAttribute("aria-controls", sheet.element.id);
   open.addEventListener("click", () => {
-    sheet.list.append(...cards);
-    sheet.show(true);
+    inline.forEach((card, i) => card.replaceWith(markers[i]));
+    sheet.body.prepend(...inline);
+    sheet.open(open);
   });
   return open;
 }

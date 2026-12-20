@@ -433,6 +433,10 @@ html.cgm-bbm {
       .custom-values-label:empty { display: none; }
     }
   }
+  /* Let Bootstrap finish its state change without animating the full
+     height of a menu or a long player table. */
+  .cgm-appbar .navbar-collapse.collapsing, .cgm-section-panel.collapsing { transition: none !important; }
+
   :is(.cgm-drawer, .cgm-section-panel) {
     .display-columns-bar, .display-columns-footer { flex-wrap: wrap; }
     .display-columns-groups { column-width: 12rem; }
@@ -626,7 +630,6 @@ html.cgm-bbm {
     container-type: inline-size;
     scroll-margin-top: calc(var(--cgm-bar-h) + var(--cgm-zone-h) + 8px);
     @media (max-height: 600px) { scroll-margin-top: calc(var(--cgm-bar-h) + 8px); }
-    .cgm-column-off { display: none !important; }
     .cgm-row-action {
       align-items: center;
       background: transparent;
@@ -737,6 +740,12 @@ html.cgm-bbm {
   /* Remove the site's inline column caps before laying out two cards across. */
   .cgm-home :is(.cgm-news, .cgm-comments) > .col- { max-width: 100% !important; min-width: 0 !important; }
   .cgm-news .cgm-stories { max-width: none; }
+  /* Let the browser skip drawing offscreen rows of a full week. Keep
+     previously measured heights when a filter brings them back. */
+  .cgm-long-feed > .cgm-story {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 128px;
+  }
   @media (min-width: 1100px) {
     .cgm-news .cgm-stories { column-gap: 64px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 24px; }
     .cgm-news .cgm-dayhead { grid-column: 1 / -1; }
@@ -771,7 +780,6 @@ html.cgm-bbm {
   .cgm-match + .cgm-match { border-top: 1px solid var(--cgm-line-soft); }
   .cgm-match-head { align-items: baseline; display: flex; gap: 10px; justify-content: space-between; margin-bottom: 10px; }
   .cgm-match-league { color: var(--cgm-faint); font-size: 11px; font-weight: 800; letter-spacing: 0.06em; min-width: 0; overflow-wrap: anywhere; text-transform: uppercase; }
-  .cgm-match-head a { font-size: 12px; white-space: nowrap; }
   .cgm-match-score { align-items: center; display: flex; gap: 12px; }
   .cgm-match-team { align-items: baseline; display: flex; flex: 1; gap: 6px; min-width: 0; }
   .cgm-match-name { font-size: 14px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
@@ -861,7 +869,7 @@ html.cgm-bbm {
      window: the table carries more than forty columns, and the reader is
      here for the numbers. The rules are scoped to the home page so they win
      over the shared sheet's own width. */
-  &.cgm-page-default .cgm-sheet--box { height: 92vh; max-height: 92vh; max-width: min(1800px, calc(100vw - 24px)); width: calc(100vw - 24px); }
+  &.cgm-page-default .cgm-sheet--box { height: 92dvh; max-height: 92dvh; max-width: min(1800px, calc(100vw - 24px)); width: calc(100vw - 24px); }
   .cgm-box-body { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding: 12px 16px 16px; }
   .cgm-box-table .cgm-board { margin: 0; max-height: 58vh; max-width: 100%; }
   /* The table's own columns are narrow, so the sheet's cells are tighter than
@@ -956,6 +964,27 @@ html.cgm-bbm {
     input { accent-color: var(--cgm-accent); cursor: pointer; height: 16px; margin: 0; width: 16px; }
     label { color: var(--cgm-text); cursor: pointer; font-size: 12.5px; font-weight: 600; margin: 0; padding: 8px 0 8px 6px; }
   }
+  .cgm-action-status:empty { display: none; }
+  .cgm-action-status {
+    color: var(--cgm-text);
+    display: block;
+    font-size: 13px;
+    margin-block: 8px;
+    overflow-wrap: anywhere;
+    .cgm-show-all { margin: 0 0 0 4px; }
+  }
+  /* Keep native hit areas apart without enlarging the text in dense lists. */
+  :is(.comment-card-btn, .dt-jump-btn, .cgm-today-step, .cgm-today-box, .cgm-match-mode,
+      .cgm-poll-choose, .cgm-poll-clear, .cgm-show-all) {
+    min-height: 32px;
+    min-width: 32px;
+    @media (pointer: coarse), (max-width: 680px) {
+      min-height: 40px;
+      min-width: 40px;
+    }
+  }
+  :is(.cgm-today, .cgm-live, .cgm-poll) button:disabled { cursor: default; }
+  :is(.cgm-today, .cgm-live) button:disabled { opacity: .55; }
   .cgm-newsempty { color: var(--cgm-faint); font-size: 13px; padding: 14px 0; }
   .cgm-dayhead { color: var(--cgm-faint); font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; margin: 16px 0 4px; text-transform: uppercase; }
   .cgm-stories > .cgm-dayhead:first-child { margin-top: 2px; }
@@ -973,7 +1002,7 @@ html.cgm-bbm {
     background: color-mix(in srgb, var(--cgm-status, transparent) var(--cgm-tint, 9%), var(--cgm-tint-base, transparent)) !important;
     border: 0;
     border-radius: 0;
-    cursor: pointer;
+    cursor: auto;
     padding: 12px 2px;
   }
   /* The hover lifts the tint a little, and keeps the severity. */
@@ -1040,8 +1069,7 @@ html.cgm-bbm {
   /* A starting-lineup card's team sits in the rail, under the logo. */
   .cgm-byline .cgm-logo { height: 26px; object-fit: contain; width: 26px; }
   .cgm-story .news-card-test-body { color: var(--cgm-muted); font-size: 14px; }
-  .cgm-story:hover .news-card-test-body,
-  .cgm-story.cgm-open .news-card-test-body { color: var(--cgm-text); }
+  .cgm-story:hover .news-card-test-body { color: var(--cgm-text); }
   /* Only stories move the status after the name. Clear the site's corner
      offsets there so the label stays on the player's line. */
   .cgm-story .news-card-test-corner-group { flex: none; margin: 0; position: static; }
@@ -1445,6 +1473,37 @@ html.cgm-bbm {
       color: var(--cgm-grid-ink) !important;
       .schedule-grid-quality-count { color: inherit; opacity: 1; }
     }
+    /* Keep the site's submit buttons and tooltip wrappers intact. */
+    --cgm-period-size: 34px;
+    @media (pointer: coarse), (max-width: 680px) { --cgm-period-size: 44px; }
+    .schedule-grid-arrows-cell {
+      padding-inline: 4px;
+      white-space: nowrap;
+      [name="schedule-grid-set-end"] { margin-inline-start: 6px; }
+    }
+    :is(.schedule-grid-arrow-btn, .schedule-grid-expand-btn) {
+      align-items: center;
+      background: var(--cgm-surface);
+      border: 1px solid var(--cgm-line);
+      border-radius: 8px;
+      color: var(--cgm-text);
+      display: inline-flex;
+      font-size: 11px;
+      font-weight: 650;
+      height: var(--cgm-period-size);
+      justify-content: center;
+      min-width: var(--cgm-period-size);
+      padding: 0 6px;
+      vertical-align: middle;
+      width: auto;
+      &:is(:hover, :focus-visible) { background: var(--cgm-accent-soft); border-color: var(--cgm-accent); }
+      &:active { background: var(--cgm-line); }
+      svg { height: 16px; width: 16px; }
+    }
+    .schedule-grid-expand-btn { margin-inline-start: 6px; }
+    .schedule-grid-arrow-btn svg { display: none; }
+    [name="schedule-grid-set-start"]::after { content: "Start"; }
+    [name="schedule-grid-set-end"]::after { content: "End"; }
     .schedule-grid-team-header { position: sticky; top: 0; z-index: 2; }
     .schedule-grid-summary-label, .schedule-grid-date-cell, .schedule-grid-header-blank {
       background: var(--cgm-surface);
@@ -1455,6 +1514,10 @@ html.cgm-bbm {
     }
     .schedule-grid-header-blank { top: 0; z-index: 3; }
     .schedule-grid-date-cell { font-weight: 650; }
+    @media (max-width: 680px) {
+      .schedule-grid-indicator-cell { width: 12px; }
+      .schedule-grid-period-cell, .schedule-grid-date-cell { padding-inline: 4px !important; }
+    }
   }
   .cgm-pagehead :is([name="DateBackButton"], [name="DateNextButton"]) {
     background: var(--cgm-surface);
@@ -1472,7 +1535,7 @@ html.cgm-bbm {
   /* ---------- Matchup Monster: the numbers and the streamers ----------
      The card's own styles live with the rest of the live tab's styles, above
      the page rules; only the link to the site's own page is styled here. */
-  .cgm-match-link { color: color-mix(in srgb, var(--cgm-accent) 60%, var(--cgm-text)); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .cgm-match-link { background: transparent; border: 0; cursor: pointer; min-height: 36px; padding: 4px; color: color-mix(in srgb, var(--cgm-accent) 60%, var(--cgm-text)); font-size: 12px; font-weight: 600; white-space: nowrap; }
   .cgm-match-link:hover { text-decoration: underline; }
 
   /* The site's own polls page carries the same cards, and the page's own
@@ -2087,48 +2150,8 @@ html.cgm-bbm {
     padding: 6px 12px;
   }
   &.cgm-page-playerinfo .cgm-comments-all:hover { border-color: var(--cgm-accent); }
-  /* ---------- The sheet: a dialog over a dimmed page ----------
-     The player page opens a narrow list of comments; the NBA Today tab opens
-     a wide board with the game's comments under it. The shell is shared. */
-  .cgm-overlay {
-    align-items: center;
-    background: rgba(2, 6, 23, 0.6);
-    display: flex;
-    inset: 0;
-    justify-content: center;
-    padding: 16px;
-    position: fixed;
-    z-index: 2000;
-  }
-  .cgm-overlay[hidden] { display: none; }
-  .cgm-sheet {
-    background: var(--cgm-bg);
-    border: 1px solid var(--cgm-line);
-    border-radius: 14px;
-    display: flex;
-    flex-direction: column;
-    max-height: 82vh;
-    max-width: 720px;
-    width: 100%;
-  }
-  .cgm-sheet-head {
-    align-items: center;
-    border-bottom: 1px solid var(--cgm-line-soft);
-    display: flex;
-    justify-content: space-between;
-    padding: 12px 16px;
-  }
-  .cgm-sheet-title { font-size: 15px; font-weight: 800; }
-  .cgm-sheet-close {
-    background: var(--cgm-surface);
-    border: 1px solid var(--cgm-line);
-    border-radius: 8px;
-    color: var(--cgm-text);
-    cursor: pointer;
-    font-size: 12.5px;
-    font-weight: 600;
-    padding: 6px 12px;
-  }
+  /* The comments sheet shares the table settings dialog's focus and scroll behavior. */
+  #cgm-all-comments { width: min(720px, 100%); }
   .cgm-sheet-list {
     display: flex;
     flex-direction: column;
@@ -2136,7 +2159,6 @@ html.cgm-bbm {
     overflow-y: auto;
     padding: 12px 16px 16px;
   }
-  &.cgm-lock { overflow: hidden; }
 
   /* Schedule by week: week blocks stack vertically, days share one row. */
   &.cgm-page-playerinfo table.cgm-sched-src { display: none; }
