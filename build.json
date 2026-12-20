@@ -3,8 +3,8 @@
  "entry": "src/bbm-page.js",
  "bundle": {
   "path": "src/bbm-page.js",
-  "sha256": "2bcb41030b4174f9e893aa4d712435bad8c673bc6ef64f04b473a00a06f6266e",
-  "bytes": 219968,
+  "sha256": "a70bd3448a91c39da458873424fddad79de3608ac1886070d8249356474b6e1f",
+  "bytes": 250281,
   "modules": [
    {
     "path": "src/bbm-appbar.js",
@@ -27,6 +27,22 @@
     "sha256": "ea838b9192c2fdc8db04da857faf1c451b77ca412d2763eb0c7a916e5e54bfff"
    },
    {
+    "path": "src/bbm-dialog.js",
+    "sha256": "c1dabbab3630a0ecf8bcd293e974442c256b2d8da8786d8d639a777eb356ba8a"
+   },
+   {
+    "path": "src/bbm-filters.js",
+    "sha256": "ae07c5c3bbd1517142f9e3ba31cdd34bd3e05b49275a9b2468f0e9f621f47a47"
+   },
+   {
+    "path": "src/bbm-games.js",
+    "sha256": "10d53364bb77beccce45d7f7a1d1d1cd3420fb6ccd265ee957868f4338ad48a5"
+   },
+   {
+    "path": "src/bbm-views.js",
+    "sha256": "1a3ffa2a13b1004ae07de300a382cc2438d8328dd49442900dd0e8a62c66fdde"
+   },
+   {
     "path": "src/bbm-comments.js",
     "sha256": "5b117a4b1fd7a9fba0e1903bc00979f24b8152a3db22ecca1aa482a94b3f5c3f"
    },
@@ -45,10 +61,6 @@
    {
     "path": "src/bbm-polls.js",
     "sha256": "18bb003fbfe5bbc9dd439ee52b13a6816cf2f78cf9a98b234114f739d8ca22da"
-   },
-   {
-    "path": "src/bbm-filters.js",
-    "sha256": "8e7fd2b6f26841d22082f7557a07ca7594afc9e2c600fc93551081532c24a7e7"
    },
    {
     "path": "src/bbm-updates.js",
@@ -112,15 +124,15 @@
    },
    {
     "path": "src/bbm-page.js",
-    "sha256": "132ad3b7f1b02e4711fb14c635766eb16012132f75725cc5cce5c40aa2f509c8"
+    "sha256": "9eabedc071367e6003d1ccfb3f498672f03c9f94aa41cc02e4ed3b59146635b3"
    }
   ]
  },
  "copied": [
   {
    "path": "src/bbm.css",
-   "sha256": "393f0200a9156e69e73c962f69557802d8f989aa6f3c3294e34c85bef898aa47",
-   "bytes": 128932
+   "sha256": "36197f8581f0f26f3561538aff7c5f2806182ab18274d485a4ca2b9edd7a3261",
+   "bytes": 144448
   },
   {
    "path": "src/assets/nba/atl.png",
