@@ -35,20 +35,49 @@ const { buildAppBar } = (() => {
 // dark-mode button and season pill. Existing nodes are moved, never cloned, so
 // the page's postbacks and dropdown scripts keep working.
 
-// The dark-mode button is the one control that stays in the bar on a phone, so
-// it is lifted out of the row there and put back exactly where it was at
-// desktop.
-function keepDarkToggle(bar, row) {
-  const dark = row.querySelector('button[name="pageTitleRowDarkToggle"]')?.closest(".bm-tooltip-wrap") ?? null;
-  if (!dark) return;
-  const home = dark.nextSibling;
+// Keep the live search and theme controls outside the menu at every width.
+// Reparenting them on rotation drops the cursor and selection in Chromium.
+function phoneMenu(bar, row, panel) {
+  const button = bar.querySelector(".navbar-toggler");
+  if (!button || !panel) return;
   const phone = matchMedia("(max-width: 640px)");
+  button.before(...[
+    row.querySelector(".page-title-row-search"),
+    row.querySelector('button[name="pageTitleRowDarkToggle"]')?.closest(".bm-tooltip-wrap"),
+  ].filter(Boolean));
+
+  // Bootstrap owns the transition and aria-expanded. A dismissal can arrive
+  // between the first click and the end of the opening transition.
+  let closing = false;
+  const dismiss = () => {
+    if (panel.classList.contains("collapsing")) {
+      closing = true;
+    } else if (panel.classList.contains("show")) {
+      button.click();
+    }
+  };
+  new MutationObserver(() => {
+    if (!closing || panel.classList.contains("collapsing")) return;
+    closing = false;
+    dismiss();
+  }).observe(panel, { attributes: true, attributeFilter: ["class"] });
+
   const place = () => {
-    if (phone.matches) bar.append(dark);
-    else row.insertBefore(dark, home);
+    if (!phone.matches) dismiss();
+    else if (panel.contains(document.activeElement)) button.focus({ preventScroll: true });
   };
   place();
   phone.addEventListener("change", place);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || !phone.matches ||
+        button.getAttribute("aria-expanded") !== "true" || panel.querySelector(".dropdown-menu.show")) return;
+    event.preventDefault();
+    dismiss();
+    button.focus({ preventScroll: true });
+  });
+  document.addEventListener("click", (event) => {
+    if (phone.matches && !panel.contains(event.target) && !button.contains(event.target)) dismiss();
+  });
 }
 
 // The page name moves out of the bar so the controls fit at 1440 px.
@@ -73,16 +102,20 @@ function buildAppBar() {
   nav.before(bar);
   bar.append(nav);
 
-  // On a phone the site's own menu button folds the bar, so the page controls
-  // ride inside its collapse panel. At desktop that panel is display:contents,
-  // which leaves the bar's own layout unchanged.
-  (document.getElementById("navbarSupportedContent") || bar).append(row);
-
-  keepDarkToggle(bar, row);
+  const panel = nav.querySelector("#navbarSupportedContent");
+  (panel || bar).append(row);
+  const search = row.querySelector(".bm-search-box");
+  if (search && !search.labels?.length && !search.hasAttribute("aria-label")) search.setAttribute("aria-label", "Search players");
+  const brand = nav.querySelector(".navbar-brand");
+  if (brand && !brand.hasAttribute("aria-label")) brand.setAttribute("aria-label", "Basketball Monster home");
+  const path = location.pathname.toLowerCase();
+  for (const link of nav.querySelectorAll("a[href]:not([href^='#'])")) {
+    if (link.origin === location.origin && link.pathname.toLowerCase() === path) link.setAttribute("aria-current", "page");
+  }
+  phoneMenu(bar, row, panel);
   movePageName(bar, row);
 
-  // The bar grows while the phone panel is open, so its height is watched
-  // rather than only measured on a window resize.
+  // Late league names and theme changes can reflow the bar without a resize.
   const publish = () => document.documentElement.style.setProperty("--cgm-bar-h", `${bar.offsetHeight}px`);
   publish();
   new ResizeObserver(publish).observe(bar);
@@ -325,6 +358,25 @@ const TALL_ROWS = 8;
 const cellsOf = (row) => [...row.children].filter((cell) => cell.matches("th, td"));
 const isHeaderRow = (row) => row.children.length > 0 && cellsOf(row).every((cell) => cell.tagName === "TH");
 
+// WebKit can stop scrolling as soon as part of the field is visible.
+// Wait for native focus scrolling, then move only the table, and only
+// if the active field overlaps the pinned name or the far edge.
+function revealField(event) {
+  const field = event.target;
+  if (!field.matches("input, select, textarea")) return;
+  const name = field.closest("tr")?.querySelector(".cgm-sticky-col");
+  if (!name || field.closest("td, th")?.cellIndex <= name.cellIndex) return;
+  const board = event.currentTarget;
+  requestAnimationFrame(() => {
+    if (document.activeElement !== field) return;
+    const rect = field.getBoundingClientRect();
+    const left = name.getBoundingClientRect().right + 4;
+    const right = board.getBoundingClientRect().left + board.clientWidth - 4;
+    if (rect.left < left) board.scrollLeft += rect.left - left;
+    else if (rect.right > right) board.scrollLeft += rect.right - right;
+  });
+}
+
 function wrap(table) {
   const host = table.parentElement;
   const board = host.classList.contains("modern-table-container") && host.children.length === 1
@@ -332,6 +384,7 @@ function wrap(table) {
     : Object.assign(document.createElement("div"), { className: "" });
   if (board !== host) { table.before(board); board.append(table); }
   board.classList.add("cgm-board");
+  if (table.querySelector("td :is(input, select, textarea)")) board.addEventListener("focusin", revealField);
   if (table.rows.length >= TALL_ROWS) board.classList.add("cgm-board--tall");
   return board;
 }
@@ -370,6 +423,18 @@ function stickName(table) {
 
 function applyHeat(root = document) {
   const theme = currentTheme();
+  // The schedule encodes ease as pale red or green, including white at
+  // zero. Preserve the inline source so the site's other color modes and
+  // a change of theme can both use the same data.
+  for (const cell of root.querySelectorAll("td.schedule-grid-cell-colored")) {
+    const rgb = parseColor(cell.style.backgroundColor);
+    if (!rgb) continue;
+    const [red, green, blue] = rgb;
+    if (Math.max(red, green) !== 255 || Math.min(red, green) !== blue) continue;
+    const { background, color } = cellHeat(2 * (green - red) / 255, theme);
+    cell.style.setProperty("--cgm-grid-bg", background);
+    cell.style.setProperty("--cgm-grid-ink", color);
+  }
   for (const cell of root.querySelectorAll('td.text-force-black[style*="background-color"]')) {
     if (!cell.closest(".cgm-board") || cell.querySelector(".status-square")) continue; // status cells are not heat
     const original = cell.dataset.cgmBg ?? (cell.dataset.cgmBg = cell.style.backgroundColor);
@@ -400,7 +465,7 @@ const textColorOf = (el) => {
 function fixChips() {
   const targets = ".badge, .tier-badge, .progress-bar, .cgm-board [style*='background-color'], .daily-status-updates [style*='background-color'], [style*='background-color']";
   for (const chip of document.querySelectorAll(targets)) {
-    if (chip.classList.contains("cgm-heat") || chip.closest(".cgm-appbar .bm-custom-select, .cgm-appbar .player-search")) continue;
+    if (chip.matches(".cgm-heat, .schedule-grid-cell-colored") || chip.closest(".cgm-appbar .bm-custom-select, .cgm-appbar .player-search")) continue;
     // Work from the colours first seen, so repeated passes agree with each other.
     if (!chip.dataset.cgmBg0) {
       const css = getComputedStyle(chip).backgroundColor;
@@ -679,7 +744,7 @@ return { sitePlayers, plainName, mentionIndex, markMentions, markBodies, buildCo
 })();
 
 // ---- src/bbm-disclose.js
-const { accordion, limit, segmented, foldNotices, clamp } = (() => {
+const { accordion, limit, segmented, foldNotices, foldHelpTopics, clamp } = (() => {
 // Progressive disclosure for BBM pages: sections that fold, and long lists that
 // show a few rows with a "Show all" toggle. Nodes are moved, never cloned, so
 // ASP.NET postbacks and the site's own handlers keep working.
@@ -720,8 +785,11 @@ function limit(items, count, host, noun = "", total = items.length) {
   items.slice(count).forEach((item) => item.classList.add("cgm-more"));
   const more = `Show all ${total}${noun ? ` ${noun}` : ""}`;
   const button = Object.assign(make("button", "cgm-show-all", more), { type: "button" });
+  button.setAttribute("aria-expanded", "false");
   button.addEventListener("click", () => {
-    button.textContent = host.classList.toggle("cgm-expanded") ? "Show fewer" : more;
+    const expanded = host.classList.toggle("cgm-expanded");
+    button.textContent = expanded ? "Show fewer" : more;
+    button.setAttribute("aria-expanded", String(expanded));
   });
   if (host.matches("table")) host.after(button);
   else host.append(button);
@@ -755,16 +823,45 @@ function foldNotices() {
   details.append(summary, ...notices);
 }
 
+// Keep the original topic links and anchors. On a phone the index would
+// otherwise take the entire first screen, above the first guide.
+function foldHelpTopics() {
+  const index = document.querySelector(".hp-layout > .hp-toc");
+  if (!index) return;
+  const topics = make("details", "cgm-topics");
+  const summary = make("summary", "", "Browse help topics");
+  index.before(topics);
+  topics.append(summary, index);
+  const narrow = matchMedia("(max-width: 900px)");
+  const place = () => { topics.open = !narrow.matches; };
+  place();
+  narrow.addEventListener("change", place);
+  index.addEventListener("click", (event) => {
+    if (narrow.matches && event.target.closest('a[href^="#"]')) topics.open = false;
+  });
+  topics.addEventListener("keydown", (event) => {
+    if (narrow.matches && event.key === "Escape" && topics.open) {
+      topics.open = false;
+      summary.focus();
+    }
+  });
+}
+
 // Long prose paragraphs show two lines until asked.
 function clamp(el, id) {
   if (!el || el.dataset.cgmClamped) return;
   el.dataset.cgmClamped = "1";
   el.classList.add("cgm-clamp");
   const button = Object.assign(make("button", "cgm-show-all", "Read more"), { type: "button" });
-  button.addEventListener("click", () => { button.textContent = el.classList.toggle("cgm-clamp") ? "Read more" : "Read less"; });
+  button.setAttribute("aria-expanded", "false");
+  button.addEventListener("click", () => {
+    const collapsed = el.classList.toggle("cgm-clamp");
+    button.textContent = collapsed ? "Read more" : "Read less";
+    button.setAttribute("aria-expanded", String(!collapsed));
+  });
   el.after(button);
 }
-return { accordion, limit, segmented, foldNotices, clamp };
+return { accordion, limit, segmented, foldNotices, foldHelpTopics, clamp };
 })();
 
 // ---- src/bbm-depth.js
@@ -1100,16 +1197,17 @@ const make = (tag, className, text) => {
   return node;
 };
 
-function chipsFor(container) {
+function chipsFor(container, edit) {
   const chips = [];
   for (const select of container.querySelectorAll("select[id], select[name]")) {
-    if (select.closest("#PositionsFilterControl")) continue;
+    if (select.closest("#PositionsFilterControl, .custom-values, .display-columns")) continue;
     const selected = select.selectedOptions[0]?.textContent.trim();
     if (!selected || NEUTRAL_VALUES.test(selected)) continue;
     const label = select.closest(".modern-filter-group")?.querySelector(":scope > .modern-filter-label, .modern-filter-label")?.textContent.trim();
     const chip = make("button", "cgm-chip");
     chip.type = "button";
     chip.append(...(label ? [make("span", "cgm-chip-label", label), make("span", "cgm-chip-value", selected)] : [make("span", "cgm-chip-value", selected)]));
+    chip.addEventListener("click", () => edit(select));
     chips.push(chip);
   }
   return chips;
@@ -1207,6 +1305,45 @@ function moveContentOut(container) {
   return choices;
 }
 
+// Keep the calendar and roster in the form. Together they can fill the
+// entire first screen, even when the reader hasn't changed either one.
+function foldWeekPicker() {
+  const days = document.querySelector(":is(.cgm-page-weeklyprojections, .cgm-page-weeksummary) #PICKDAYSCB");
+  const row = days?.closest(".row.justify-content-md-left");
+  if (!row) return;
+  const players = row.querySelector("select[multiple]");
+  if (players && !players.labels?.length && !players.matches("[aria-label], [aria-labelledby]")) {
+    players.setAttribute("aria-label", "Players");
+  }
+  const fold = make("details", "cgm-week-picker");
+  const summary = make("summary", "", players ? "Dates and players" : "Dates");
+  const current = make("span", "");
+  summary.append(" ", current);
+  row.before(fold);
+  fold.append(summary, row);
+
+  const describe = () => {
+    const date = days.checked ? "Custom days" : row.querySelector('td[style*="SteelBlue" i] a[title]')?.title;
+    const count = players?.selectedOptions.length;
+    const selected = count ? `${count} player${count === 1 ? "" : "s"}` : "";
+    current.textContent = [date, selected].filter(Boolean).join(" · ");
+  };
+  row.addEventListener("change", describe);
+  days.form?.addEventListener("reset", () => requestAnimationFrame(describe));
+  describe();
+
+  const phone = matchMedia("(max-width: 640px)");
+  const place = () => { fold.open = !phone.matches || row.contains(document.activeElement); };
+  place();
+  phone.addEventListener("change", place);
+  fold.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !phone.matches || !fold.open || event.defaultPrevented) return;
+    event.preventDefault();
+    fold.open = false;
+    summary.focus();
+  });
+}
+
 function buildControlBar() {
   const container = document.querySelector(".modern-filter-container");
   if (!container || document.querySelector(".cgm-zone")) return;
@@ -1228,6 +1365,7 @@ function buildControlBar() {
   // Keep the drawer beside its toggle. The trade picker and draft tools
   // follow the drawer, so opening it never puts it below a tall player list.
   const choices = moveContentOut(container);
+  foldWeekPicker();
   compactActionCard(container, actionsCard);
 
   const title = document.querySelector(".cgm-pagehead");
@@ -1235,7 +1373,11 @@ function buildControlBar() {
 
   const toggle = make("button", "cgm-filters-toggle", "Filters");
   toggle.type = "button";
+  if (!container.id) container.id = "cgm-filters";
+  toggle.setAttribute("aria-controls", container.id);
   toggle.setAttribute("aria-expanded", "false");
+  const count = make("span", "cgm-filter-count");
+  toggle.append(count);
   bar.append(toggle);
 
   const chipRow = make("div", "cgm-chips");
@@ -1251,32 +1393,50 @@ function buildControlBar() {
   const actions = make("div", "cgm-slot cgm-actions");
   for (const id of ["RefreshButton", "EXCELBUTTON", "CSVBUTTON"]) {
     const button = container.querySelector(`#${id}`);
-    if (button) actions.append(groupOf(button));
+    if (!button) continue;
+    if (button.querySelector("svg") && !button.title) button.title = button.textContent.trim();
+    actions.append(groupOf(button));
   }
   bar.append(actions);
 
-  const refreshChips = () => chipRow.replaceChildren(...chipsFor(container));
-  refreshChips();
-
+  const publish = () => document.documentElement.style.setProperty("--cgm-zone-h", `${bar.offsetHeight}px`);
   const setOpen = (open) => {
+    if (open === zone.classList.contains("cgm-open")) return;
     zone.classList.toggle("cgm-open", open);
     toggle.setAttribute("aria-expanded", String(open));
-    // The sticky button can stay visible after the drawer's place in the
-    // document has scrolled above the screen.
+    // Revealing the summary row on a phone changes the space above the drawer.
+    publish();
     if (open) container.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
+  const edit = (select) => {
+    setOpen(true);
+    select.focus({ preventScroll: true });
+    select.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  const refreshChips = () => {
+    const chips = chipsFor(container, edit);
+    chipRow.replaceChildren(...chips);
+    count.textContent = chips.length ? String(chips.length) : "";
+    count.setAttribute("aria-label", chips.length === 1 ? "1 selection" : `${chips.length} selections`);
+  };
+  refreshChips();
+  container.addEventListener("change", (event) => {
+    if (event.target.matches("select")) refreshChips();
+  });
+  container.closest("form")?.addEventListener("reset", () => requestAnimationFrame(refreshChips));
   toggle.addEventListener("click", () => setOpen(!zone.classList.contains("cgm-open")));
-  // Only a chip opens the drawer: a click on the bar's empty space must not
-  // drop the panel over the page the reader was aiming at.
-  chipRow.addEventListener("click", (event) => { if (event.target.closest(".cgm-chip")) setOpen(true); });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape") setOpen(false); });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || !zone.classList.contains("cgm-open")) return;
+    event.preventDefault();
+    setOpen(false);
+    toggle.focus({ preventScroll: true });
+  });
   document.addEventListener("click", (event) => { if (!zone.contains(event.target) && !container.contains(event.target)) setOpen(false); });
 
   for (const section of container.querySelectorAll(".modern-filter-section")) {
     if (!section.querySelector("*:not(.modern-filter-row):not(.modern-filter-group)")) section.remove();
   }
 
-  const publish = () => document.documentElement.style.setProperty("--cgm-zone-h", `${bar.offsetHeight}px`);
   publish();
   // Late site styles and league labels can reflow the bar without a window resize.
   new ResizeObserver(publish).observe(bar, { box: "border-box" });
@@ -5038,7 +5198,17 @@ function buildTiers() {
   const root = document.querySelector(".drafting-tiers");
   if (!root) return;
   const tiers = () => [...root.querySelectorAll(".dt-tier")];
-  const toggle = (tier, folded) => tier.classList.toggle("cgm-folded", folded);
+  const all = Object.assign(document.createElement("button"), { type: "button", className: "cgm-seg-btn cgm-tier-all" });
+  const folded = () => !!root.querySelector(".dt-tier.cgm-folded");
+  const syncAll = () => { all.textContent = folded() ? "Expand all" : "Collapse all"; };
+  const toggle = (tier, closed) => {
+    tier.classList.toggle("cgm-folded", closed);
+    tier.querySelector(".dt-tier-head")?.setAttribute("aria-expanded", String(!closed));
+  };
+  const toggleAll = (closed) => {
+    tiers().forEach((tier) => toggle(tier, closed));
+    syncAll();
+  };
 
   const seen = new Set();
   for (const tier of tiers()) {
@@ -5046,7 +5216,20 @@ function buildTiers() {
     const names = [...tier.querySelectorAll(".dt-player")].map((player) => player.dataset.dtName).filter(Boolean);
     const preview = Object.assign(document.createElement("span"), { className: "cgm-preview", textContent: names.join(" · ") });
     head?.append(preview);
-    head?.addEventListener("click", (event) => { if (!event.target.closest("a")) toggle(tier, !tier.classList.contains("cgm-folded")); });
+    if (head && !head.matches("button")) {
+      head.tabIndex = 0;
+      head.setAttribute("role", "button");
+      head.addEventListener("keydown", (event) => {
+        if (event.target !== head || !["Enter", " "].includes(event.key)) return;
+        event.preventDefault();
+        if (!event.repeat) head.click();
+      });
+    }
+    head?.addEventListener("click", (event) => {
+      if (event.target.closest("a")) return;
+      toggle(tier, !tier.classList.contains("cgm-folded"));
+      syncAll();
+    });
     // The first tier of each position list starts open; the rest wait.
     const position = tier.dataset.dtPosition || "";
     toggle(tier, seen.has(position));
@@ -5055,12 +5238,8 @@ function buildTiers() {
 
   clamp(root.querySelector(".dt-summary"));
 
-  const all = Object.assign(document.createElement("button"), { type: "button", className: "cgm-seg-btn cgm-tier-all", textContent: "Expand all" });
-  all.addEventListener("click", () => {
-    const open = all.textContent === "Expand all";
-    tiers().forEach((tier) => toggle(tier, !open));
-    all.textContent = open ? "Collapse all" : "Expand all";
-  });
+  syncAll();
+  all.addEventListener("click", () => toggleAll(!folded()));
   root.querySelector(".dt-toolbar")?.append(all);
 
   // Jumping to a folded tier must show it.
@@ -5070,11 +5249,12 @@ function buildTiers() {
     const tier = root.querySelector(`#DraftingTiers-tier-${jump.dataset.dtJump}`);
     if (!tier) return;
     toggle(tier, false);
+    syncAll();
     setTimeout(() => tier.scrollIntoView({ block: "start" }), 0);
   });
   // Searching has to see every player.
   root.querySelector(".dt-search")?.addEventListener("input", (event) => {
-    if (event.target.value) tiers().forEach((tier) => toggle(tier, false));
+    if (event.target.value) toggleAll(false);
   });
 }
 return { buildTiers };
@@ -5109,6 +5289,33 @@ function step(name, work) {
   }
 }
 
+// BBM prints the field names as bare text in these two forms.
+function prepareFields() {
+  for (const input of document.querySelectorAll("#LEVELDD, #ContentPlaceHolder1_Panel input.form-control[id]")) {
+    const caption = input.previousSibling;
+    if (input.labels?.length || caption?.nodeType !== Node.TEXT_NODE || !caption.textContent.trim()) continue;
+    caption.replaceWith(Object.assign(document.createElement("label"), { htmlFor: input.id, textContent: caption.textContent.trim() }));
+  }
+  const level = document.querySelector("select#LEVELDD");
+  if (!level) return;
+  // Keep the original values and option text for postbacks. The native
+  // picker shows the level, and the explanation can wrap below it.
+  const hint = Object.assign(document.createElement("div"), { id: "cgm-alert-hint" });
+  const explanations = new Map();
+  for (const option of level.options) {
+    const parts = option.text.match(/^(.+?)\s+-\s+(.+)$/);
+    if (!parts) continue;
+    option.label = parts[1][0].toUpperCase() + parts[1].slice(1);
+    explanations.set(option, parts[2]);
+  }
+  if (!explanations.size) return;
+  const describe = () => { hint.textContent = explanations.get(level.selectedOptions[0]) || ""; };
+  level.after(hint);
+  level.setAttribute("aria-describedby", hint.id);
+  level.addEventListener("change", describe);
+  describe();
+}
+
 function run() {
   document.documentElement.classList.add("cgm-bbm");
   document.documentElement.classList.add(`cgm-page-${page}`);
@@ -5120,7 +5327,18 @@ function run() {
   if (page === "positiontiers") step("tiers", buildTiers);
   if (page === "playerinfo") step("player", buildPlayer);
   if (page === "userpolls") step("polls", buildPollsPage);
-  step("notices", foldNotices);
+  if (page === "help") step("help", foldHelpTopics);
+  if (page === "leagueschedule") step("league schedule", () => {
+    const main = document.querySelector("form > .container-fluid");
+    if (main && !main.children.length && !main.textContent.trim()) {
+      main.append(Object.assign(document.createElement("p"), {
+        className: "cgm-no-schedule", textContent: "No league schedule to display.",
+      }));
+    }
+  });
+  if (page === "alerts" || page === "registernewuser") step("fields", prepareFields);
+  // Access requirements and sign-in messages belong beside their own fields.
+  if (!["alerts", "registernewuser", "login"].includes(page)) step("notices", foldNotices);
   // The story cards take their severity tint from the status colour. A light
   // surface takes the tint mixed in, a dark one takes it mixed down, so the
   // name keeps its contrast either way.
