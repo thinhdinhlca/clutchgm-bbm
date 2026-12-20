@@ -359,6 +359,15 @@ html.cgm-bbm {
   }
   .cgm-dialog button.cgm-primary { background: #4f46e5; color: white; }
   .cgm-panel-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .cgm-filter-status {
+    align-items: center;
+    color: var(--cgm-muted);
+    display: inline-flex;
+    font-size: 12px;
+    gap: 6px;
+    &:empty { display: none; }
+  }
+  .cgm-panel-head .cgm-filter-status { margin-left: auto; }
   #cgm-filter-sheet {
     width: 1040px;
     > .cgm-chips {

@@ -3,8 +3,8 @@
  "entry": "src/bbm-page.js",
  "bundle": {
   "path": "src/bbm-page.js",
-  "sha256": "f2de1b2977e43aa4807495abea5659d3af8b9de16c8a4599e2f487df974f2644",
-  "bytes": 256301,
+  "sha256": "24c39a22215dca1df1850b58ad38c95db4f85560c6645772856e972dd9325fdb",
+  "bytes": 273818,
   "modules": [
    {
     "path": "src/bbm-appbar.js",
@@ -31,16 +31,24 @@
     "sha256": "801259404fe71fe5cf129c7e166644decd974a946edd4b956f5bbcc2259282d8"
    },
    {
+    "path": "src/bbm-postback.js",
+    "sha256": "a8559fff05b64192aad3a1de656e0811479b9b741b95b8948f77299b63da9820"
+   },
+   {
+    "path": "src/bbm-filter-updates.js",
+    "sha256": "0c49a2cc76816f1368667fa49bccfd74662d268fc5005c8df842f8cb4f7b75d2"
+   },
+   {
     "path": "src/bbm-filters.js",
-    "sha256": "ae07c5c3bbd1517142f9e3ba31cdd34bd3e05b49275a9b2468f0e9f621f47a47"
+    "sha256": "02a4aeb353f675a875f995b3b98a0b18c31ce42e565530f9a52844cc0956cc34"
    },
    {
     "path": "src/bbm-games.js",
-    "sha256": "10d53364bb77beccce45d7f7a1d1d1cd3420fb6ccd265ee957868f4338ad48a5"
+    "sha256": "cd9674b2e7f1a33c54c1155b3527867e7d82fa3e4af1729faeab097b04c9e352"
    },
    {
     "path": "src/bbm-views.js",
-    "sha256": "c797ac9ae0b2312ee88b3f9d075fbb9420fdfa3944e1b41af97cc2d22710f359"
+    "sha256": "4acf8e664388823e266694951c95e2ceae3fda226287a229025cea46704e31f7"
    },
    {
     "path": "src/bbm-comments.js",
@@ -53,10 +61,6 @@
    {
     "path": "src/bbm-depth.js",
     "sha256": "ff67ac09daadf752cee937b526f247b47ae1d55aed44a323483cc7ee3b50640e"
-   },
-   {
-    "path": "src/bbm-postback.js",
-    "sha256": "a8559fff05b64192aad3a1de656e0811479b9b741b95b8948f77299b63da9820"
    },
    {
     "path": "src/bbm-polls.js",
@@ -124,15 +128,15 @@
    },
    {
     "path": "src/bbm-page.js",
-    "sha256": "9eabedc071367e6003d1ccfb3f498672f03c9f94aa41cc02e4ed3b59146635b3"
+    "sha256": "9ad46e9634633dbf7e7f7868f6cfaa219d185c274bab7ae56c74c68c978d2066"
    }
   ]
  },
  "copied": [
   {
    "path": "src/bbm.css",
-   "sha256": "fe4e2408e521e428b6946888f6517289bd19616a247807a2b547ea62042fe45d",
-   "bytes": 145987
+   "sha256": "8a831519e3d682a5078e493c8159b382ff7cc932da8ff46d64c99a7def341484",
+   "bytes": 146220
   },
   {
    "path": "src/assets/nba/atl.png",
