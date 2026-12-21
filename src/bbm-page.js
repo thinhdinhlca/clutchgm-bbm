@@ -674,18 +674,60 @@ function postback(code) {
   const inline = code?.trim().replace(/^javascript:\s*/i, "");
   const later = inline?.match(/^setTimeout\(\s*(['"])(.+)\1\s*,\s*0\s*\);?$/);
   const call = (later ? later[2].replace(/\\(['"])/g, "$1") : inline)
-    ?.match(/^__doPostBack\(\s*['"]([\w$:-]+)['"]\s*,\s*['"]([\w$:-]*)['"]\s*(?:,\s*this\.form\s*)?\);?$/);
-  if (call) return { target: call[1], argument: call[2] };
+    ?.match(/^__doPostBack\(\s*['"]([\w$:-]+)['"]\s*(?:,\s*['"]([\w$:-]*)['"]\s*(?:,\s*this\.form\s*)?)?\);?$/);
+  if (call) return { target: call[1], argument: call[2] || "" };
 }
 
-function command(control, target) {
+function targetsField(control, target) {
+  return [control.name, control.id].some(id => id && (id === target || target.endsWith("$" + id)));
+}
+
+function command(control, target, matches = key => WEEK.test(key) || COMMAND.test(key)) {
   const label = control.matches("button, a") ? control.textContent : control.value;
   const identifiers = [target, control.name, control.id, label].filter(Boolean);
   if (NATIVE.test(identifiers.join(" "))) return false;
   return identifiers.some(id => {
     const key = id.split("$").pop().replace(/[\s_-]/g, "").replace(/(?:button)?id$|button$/i, "");
-    return WEEK.test(key) || COMMAND.test(key);
+    return matches(key);
   });
+}
+
+function remainingWeek(form) {
+  for (const button of form.querySelectorAll("input[type=submit], button, a[href]")) {
+    if (button.matches(OVERRIDE) || (button.form && button.form !== form)) continue;
+    const code = button.getAttribute("onclick") || button.getAttribute("href");
+    const action = postback(code);
+    if (!command(button, action?.target, key => /^remainingweek$/i.test(key))) continue;
+    if (button.matches('[aria-pressed="true"], [aria-disabled="true"], .active')) return;
+    if (code) return action;
+    if (button.type === "submit" && button.name) return { name: button.name, value: button.value };
+  }
+}
+
+// Run once when the toolbar is installed. A week submit includes the player
+// select, so BBM can return both defaults in one response using its own dates.
+function projectionDefaults(form) {
+  const pages = document.documentElement.classList;
+  const weekly = pages.contains("cgm-page-weeklyprojections");
+  if (!weekly && !pages.contains("cgm-page-dailyprojections")) return;
+  const navigation = performance.getEntriesByType("navigation")[0];
+  if (navigation?.type === "back_forward" || (navigation?.type === "navigate" &&
+      document.referrer && new URL(document.referrer).pathname === location.pathname)) return;
+
+  const keys = [...new URLSearchParams(location.search).keys()];
+  const week = weekly && !keys.some(key => /^(week|date|startdate|enddate)$/i.test(key)) && remainingWeek(form);
+  const select = form.querySelector('select#PlayerFilterControl, select[name="PlayerFilterControl"]');
+  if (!select?.name || select.multiple || select.matches(OVERRIDE) || select.form !== form ||
+      keys.some(key => /^PlayerFilterControl$/i.test(key))) return week;
+  const option = [...select.options].find(item => !item.matches(":disabled") &&
+    /^top\s+free\s+agents\s*\+\s*(?:mine|my(?:\s+players)?)$/i.test(item.label.trim()));
+  if (!option || option.selected) return week;
+
+  const code = select.getAttribute("onchange");
+  const change = code ? postback(code) : { target: select.name };
+  if (!change || NATIVE.test(change.target) || !targetsField(select, change.target)) return week;
+  option.selected = true;
+  return week || change;
 }
 
 function destination(form) {
@@ -842,8 +884,7 @@ function installFilterUpdates(sheet, refresh, render, status) {
     if (!action || !control.closest(FILTERS) || NATIVE.test(action.target) || !destination(form)) return;
     const field = control.matches('select, input:not([type="button"], [type="submit"])');
     const calendar = control.closest('table[title="Calendar"]') && /Calendar\d*$/i.test(action.target);
-    const ownField = [control.name, control.id].some(id => id && (id === action.target || action.target.endsWith("$" + id)));
-    if (field ? !ownField : !calendar && !command(control, action.target)) return;
+    if (field ? !targetsField(control, action.target) : !calendar && !command(control, action.target)) return;
     // Block the target's inline handler in both extension and userscript
     // worlds. Cancelling the click itself would undo the native checkmark.
     event.stopPropagation();
@@ -862,6 +903,9 @@ function installFilterUpdates(sheet, refresh, render, status) {
     event.preventDefault();
     enqueue({ name: button.name, value: button.value });
   });
+
+  const defaults = projectionDefaults(form);
+  if (defaults) enqueue(defaults);
 }
 return { installFilterUpdates };
 })();

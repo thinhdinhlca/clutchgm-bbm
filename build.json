@@ -3,8 +3,8 @@
  "entry": "src/bbm-page.js",
  "bundle": {
   "path": "src/bbm-page.js",
-  "sha256": "24c39a22215dca1df1850b58ad38c95db4f85560c6645772856e972dd9325fdb",
-  "bytes": 273818,
+  "sha256": "467e4d092502c0b1bd2dfcdebc8344f71211747ee5e1a34cef7c8033c748df7d",
+  "bytes": 276175,
   "modules": [
    {
     "path": "src/bbm-appbar.js",
@@ -36,7 +36,7 @@
    },
    {
     "path": "src/bbm-filter-updates.js",
-    "sha256": "0c49a2cc76816f1368667fa49bccfd74662d268fc5005c8df842f8cb4f7b75d2"
+    "sha256": "fa4d02c8dbab81dfa83cc2648b54cfae3c302682998996ffe2424157bcc8e5de"
    },
    {
     "path": "src/bbm-filters.js",
