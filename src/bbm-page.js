@@ -431,6 +431,90 @@ function stickName(table) {
   }
 }
 
+// BBM puts the comment on the square inside the badge. Bootstrap moves
+// title to data-original-title on page load, but not on new filter results.
+function analystBadges(table, notes) {
+  const heading = [...table.querySelectorAll("th")].find(th => /^analysts?$/i.test(th.textContent.trim()));
+  if (!heading) return;
+  for (const row of table.rows) {
+    const cell = row.cells[heading.cellIndex];
+    if (cell?.tagName !== "TD") continue;
+    const badges = cell.querySelectorAll(".badge");
+    for (const badge of badges) {
+      const mark = badge.querySelector("[title], [data-original-title]") || badge;
+      const comment = mark.getAttribute("title")?.trim() || mark.dataset.originalTitle?.trim();
+      if (!comment) continue;
+      // A single analyst owns the whole cell. Keep adjacent analysts distinct.
+      notes.push({ badge, cell, target: badges.length === 1 ? cell : badge, comment });
+      mark.removeAttribute("title");
+      mark.removeAttribute("data-original-title");
+    }
+  }
+}
+
+function analystTooltip(notes, signal) {
+  const tip = Object.assign(document.createElement("div"), { id: "cgm-analyst-tip", role: "tooltip" });
+  let active;
+  function hide() {
+    if (!active) return;
+    if (active.description) active.badge.setAttribute("aria-describedby", active.description);
+    else active.badge.removeAttribute("aria-describedby");
+    active = null;
+    tip.remove();
+  }
+  function show(note) {
+    if (note.badge === active?.badge) return;
+    hide();
+    const { badge, cell, comment } = note;
+    const rect = cell.getBoundingClientRect();
+    const description = badge.getAttribute("aria-describedby");
+    active = { ...note, rect, description };
+    tip.textContent = comment;
+    document.body.append(tip);
+    badge.setAttribute("aria-describedby", description ? description + " " + tip.id : tip.id);
+    // Keep the pointer's route down the Analysts column clear when space permits.
+    const { width, height } = tip.getBoundingClientRect();
+    const beside = rect.left >= width + 8;
+    const x = beside ? rect.left - width : rect.left + (rect.width - width) / 2;
+    const y = beside ? rect.top + (rect.height - height) / 2
+      : rect.top >= height + 8 ? rect.top - height : rect.bottom;
+    tip.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + "px";
+    tip.style.top = Math.max(8, Math.min(y, innerHeight - height - 8)) + "px";
+  }
+  function leave(event) {
+    // A tap can send mouseleave immediately after focusing the badge.
+    if (!active || active.badge === document.activeElement) return;
+    if (active.target.contains(event.relatedTarget) || tip.contains(event.relatedTarget)) return;
+    hide();
+  }
+  for (const note of notes) {
+    const open = () => show(note);
+    note.target.classList.add("cgm-analyst-target");
+    note.target.addEventListener("mouseenter", open, { signal });
+    note.target.addEventListener("mouseleave", leave, { signal });
+    note.badge.tabIndex = 0;
+    note.badge.addEventListener("focus", open, { signal });
+    note.badge.addEventListener("blur", () => {
+      if (note.badge === active?.badge) hide();
+    }, { signal });
+  }
+  tip.addEventListener("mouseleave", leave);
+  document.addEventListener("keydown", event => {
+    if (active && event.key === "Escape") {
+      event.preventDefault();
+      hide();
+    }
+  }, { capture: true, signal });
+  document.addEventListener("scroll", () => {
+    if (!active) return;
+    // A scroll that brought the badge into view can arrive after mouseenter.
+    const rect = active.cell.getBoundingClientRect();
+    if (rect.x !== active.rect.x || rect.y !== active.rect.y) hide();
+  }, { capture: true, signal });
+  window.addEventListener("resize", hide, { signal });
+  signal.addEventListener("abort", hide, { once: true });
+}
+
 function applyHeat(root = document) {
   const theme = currentTheme();
   // The schedule encodes ease as pale red or green, including white at
@@ -498,13 +582,16 @@ function fixChips(root = document) {
   }
 }
 
-function buildBoards(root = document) {
+function buildBoards(root = document, signal) {
+  const notes = [];
   for (const table of root.querySelectorAll(TABLES)) {
     if (table.closest(".cgm-board, .cgm-home")) continue;
     wrap(table);
     foldRepeatedHeaders(table);
     stickName(table);
+    if (signal) analystBadges(table, notes);
   }
+  if (notes.length) analystTooltip(notes, signal);
 }
 
 // Colour work reads the live theme, so it waits for the site's stylesheets.
@@ -6609,7 +6696,7 @@ function run() {
     if (["weeklyprojections", "weeksummary", "boxscores"].includes(page)) step("dates", () => buildDatePicker(results.signal, open));
   };
   function tables(root) {
-    step("boards", () => buildBoards(root));
+    step("boards", () => buildBoards(root, results.signal));
     step("images", () => enhanceAll(root));
     step("player views", () => buildPlayerViews(page, results.signal));
     if (page === "boxscores") step("game switcher", () => buildGameSwitcher(results.signal, root === document));

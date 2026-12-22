@@ -500,6 +500,27 @@ html.cgm-bbm {
     .cgm-heat-neutral { color: var(--cgm-text) !important; }
   }
   .modern-table-container { background: none; border: 0; box-shadow: none; margin-bottom: 0; }
+  .cgm-analyst-target { cursor: help; }
+  #cgm-analyst-tip {
+    background: #172033;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+    box-sizing: border-box;
+    color: #f8fafc;
+    font-size: 13px;
+    line-height: 1.45;
+    max-height: min(50dvh, 24rem);
+    max-width: min(24rem, 100vw - 16px);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding: 9px 12px;
+    position: fixed;
+    white-space: pre-line;
+    text-wrap: pretty;
+    width: max-content;
+    z-index: 99999;
+  }
 
   /* Views use the original table and its fixed name column. Only the
      presentation changes. The site's column editor stays in Filters. */

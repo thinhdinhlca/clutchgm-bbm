@@ -3,8 +3,8 @@
  "entry": "src/bbm-page.js",
  "bundle": {
   "path": "src/bbm-page.js",
-  "sha256": "467e4d092502c0b1bd2dfcdebc8344f71211747ee5e1a34cef7c8033c748df7d",
-  "bytes": 276175,
+  "sha256": "9fd4d009783e036841e1aa7dd0699a21ac9acd7febc1f0d33209b7b7e6468dfd",
+  "bytes": 280096,
   "modules": [
    {
     "path": "src/bbm-appbar.js",
@@ -24,7 +24,7 @@
    },
    {
     "path": "src/bbm-board.js",
-    "sha256": "e987db2eaaa505be392fba410ec0b81acec4a23569a0151aca56af95bfcf9dcf"
+    "sha256": "4c979005e14711c6b4b0bb1a8149a9cc4007d01e4b0efd918e4f68099697278e"
    },
    {
     "path": "src/bbm-dialog.js",
@@ -128,15 +128,15 @@
    },
    {
     "path": "src/bbm-page.js",
-    "sha256": "9ad46e9634633dbf7e7f7868f6cfaa219d185c274bab7ae56c74c68c978d2066"
+    "sha256": "00474ab9e9bea6d683f73f9186edc6a87d45319d9e17e79123dd1defecb86dbe"
    }
   ]
  },
  "copied": [
   {
    "path": "src/bbm.css",
-   "sha256": "8a831519e3d682a5078e493c8159b382ff7cc932da8ff46d64c99a7def341484",
-   "bytes": 146220
+   "sha256": "692a58e11983c7da64e53348b5a47a8497bab6dbaf396e25219dd84389f59f6a",
+   "bytes": 146765
   },
   {
    "path": "src/assets/nba/atl.png",
